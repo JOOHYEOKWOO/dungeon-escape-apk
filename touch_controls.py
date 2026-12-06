@@ -1,10 +1,26 @@
+from functools import lru_cache
+from pathlib import Path
 import sys
 
 import pygame
 
 
 INTRO_FADE_DURATION_MS = 1800
-CLEAR_CONTROLS_TEXT = "R: 다시 시작     ESC: 종료"
+CLEAR_CONTROLS_TEXT = "R 다시 시작   ESC 나가기"
+FONT_PATH = Path(__file__).resolve().parent / "assets" / "GowunDodum-Regular.ttf"
+
+
+@lru_cache(maxsize=None)
+def load_ui_font(size, bold=False):
+    if not FONT_PATH.is_file():
+        raise FileNotFoundError(
+            f"Bundled UI font is missing: {FONT_PATH}. "
+            "Include the assets directory when packaging the game."
+        )
+    font = pygame.font.Font(str(FONT_PATH), size)
+    if bold:
+        font.set_bold(True)
+    return font
 
 
 def _ornament_text(text, font):
@@ -71,7 +87,7 @@ class TouchControls:
         pygame.draw.rect(screen, (39, 55, 43), rect, border_radius=18)
         pygame.draw.rect(screen, (157, 181, 123), rect, 3, border_radius=18)
         pygame.draw.rect(screen, (81, 103, 70), rect.inflate(-10, -10), 1, border_radius=13)
-        text = pygame.font.SysFont("malgungothic", 27, bold=True).render(label, True, (240, 231, 199))
+        text = load_ui_font(27, bold=True).render(label, True, (240, 231, 199))
         screen.blit(text, text.get_rect(center=rect.center))
 
     @staticmethod
@@ -83,8 +99,8 @@ class TouchControls:
         width, height = screen.get_size()
         elapsed = max(0, pygame.time.get_ticks() - self.intro_started_at)
         progress = min(1.0, elapsed / INTRO_FADE_DURATION_MS)
-        title_font = pygame.font.SysFont("georgia,serif", max(38, min(70, width // 10)), bold=True, italic=True)
-        title = _ornament_text("DUNGEON ESCAPE", title_font)
+        title_font = load_ui_font(max(38, min(70, width // 10)), bold=True)
+        title = _ornament_text("던전 탈출", title_font)
         title.set_alpha(round(255 * progress))
         screen.blit(title, title.get_rect(center=(width // 2, height // 2 - 75)))
         if progress >= 1.0:
@@ -119,14 +135,14 @@ class TouchControls:
     def draw_clear(self, screen, clear_time):
         self._draw_black_background(screen)
         width, height = screen.get_size()
-        title_font = pygame.font.SysFont("georgia,serif", max(40, min(72, width // 9)), bold=True, italic=True)
-        title = _ornament_text("DUNGEON CLEAR!", title_font)
+        title_font = load_ui_font(max(40, min(72, width // 9)), bold=True)
+        title = _ornament_text("던전 정복!", title_font)
         screen.blit(title, title.get_rect(center=(width // 2, height // 2 - 102)))
-        subtitle = pygame.font.SysFont("malgungothic", 28, bold=True).render("던전 정복 완료", True, (218, 210, 187))
+        subtitle = load_ui_font(28, bold=True).render("모든 구역을 돌파했습니다", True, (218, 210, 187))
         screen.blit(subtitle, subtitle.get_rect(center=(width // 2, height // 2 - 14)))
-        time_label = pygame.font.SysFont("malgungothic", 23).render(f"CLEAR TIME  {clear_time}", True, (202, 202, 190))
+        time_label = load_ui_font(23).render(f"기록 시간  {clear_time}", True, (202, 202, 190))
         screen.blit(time_label, time_label.get_rect(center=(width // 2, height // 2 + 30)))
-        controls = pygame.font.SysFont("malgungothic", 20, bold=True).render(
+        controls = load_ui_font(20, bold=True).render(
             CLEAR_CONTROLS_TEXT,
             True,
             (232, 224, 199),
@@ -236,7 +252,7 @@ class TouchControls:
         pygame.draw.circle(overlay, (225, 230, 240, 145), knob_center, knob_radius)
         pygame.draw.circle(overlay, (235, 82, 82, 130), attack_center, attack_radius)
         pygame.draw.circle(overlay, (255, 220, 220, 210), attack_center, attack_radius, max(2, round(3 * scale)))
-        label_font = pygame.font.Font(None, max(18, round(25 * scale)))
-        attack_label = label_font.render("ATK", True, (255, 255, 255))
+        label_font = load_ui_font(max(18, round(25 * scale)), bold=True)
+        attack_label = label_font.render("공격", True, (255, 255, 255))
         overlay.blit(attack_label, attack_label.get_rect(center=attack_center))
         screen.blit(overlay, (0, 0))

@@ -116,7 +116,7 @@ def create_synth_sound(kind):
 
 
 def draw_hearts(screen, small_font, hp=MAX_HP):
-    screen.blit(small_font.render("HP", True, TEXT), (650, 22))
+    screen.blit(small_font.render("체력", True, TEXT), (624, 22))
     for index in range(MAX_HP):
         x, y = 690 + index * 28, 29
         color = HEART_COLOR if index < hp else HEART_EMPTY
@@ -303,8 +303,8 @@ def draw_active_effects(screen, small_font, speed_remaining, shield_remaining):
         rect.center = (515 + index * 55, 37)
         draw_item(screen, kind, rect)
         if _effect_timer_font is None:
-            _effect_timer_font = pygame.font.Font(None, 16)
-        label = _effect_timer_font.render(f"{remaining:.1f}s", True, TEXT)
+            _effect_timer_font = touch_controls.load_ui_font(16)
+        label = _effect_timer_font.render(f"{remaining:.1f}초", True, TEXT)
         screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom + 8)))
 
 
@@ -393,13 +393,13 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
                  screen_shake_x=0, screen_shake_y=0, stage_tile_layers=None):
     screen.fill(BACKGROUND)
     screen.blit(
-        title_font.render("Dungeon Escape", True, TEXT),
+        title_font.render("던전 탈출", True, TEXT),
         (TITLE_POSITION[0] + screen_shake_x, TITLE_POSITION[1] + screen_shake_y),
     )
     draw_hearts(screen, small_font, hp)
     screen.blit(
         small_font.render(
-            f"STAGE {stage_index + 1} / {dungeon_map.get_stage_count()}",
+            f"스테이지 {stage_index + 1} / {dungeon_map.get_stage_count()}",
             True,
             TEXT,
         ),
@@ -408,27 +408,27 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
     if stage_index < dungeon_map.BOSS_STAGE_INDEX:
         screen.blit(
             small_font.render(
-                "열쇠: 획득" if key_collected else "열쇠: 없음",
+                "열쇠: 보유" if key_collected else "열쇠: 미보유",
                 True,
                 KEY_COLOR if key_collected else MUTED_TEXT,
             ),
-            (190, HUD_STATUS_Y),
+            (206, HUD_STATUS_Y),
         )
         screen.blit(
             small_font.render(
-                "레이저: 보유" if laser_collected else "칼",
+                "무기: 레이저" if laser_collected else "무기: 검",
                 True,
                 LASER_COLOR if laser_collected else MUTED_TEXT,
             ),
-            (320, HUD_STATUS_Y),
+            (350, HUD_STATUS_Y),
         )
     else:
         screen.blit(
-            small_font.render("BOSS STAGE", True, SUCCESS_TEXT),
-            (190, HUD_STATUS_Y),
+            small_font.render("보스 전투", True, SUCCESS_TEXT),
+            (206, HUD_STATUS_Y),
         )
     screen.blit(
-        small_font.render(f"TIME {format_clear_time(elapsed_time)}", True, TEXT),
+        small_font.render(f"시간 {format_clear_time(elapsed_time)}", True, TEXT),
         (650, HUD_STATUS_Y),
     )
     draw_active_effects(screen, small_font, speed_remaining, shield_remaining)
@@ -454,18 +454,27 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
     if exit_rect is not None:
         draw_dungeon_gate(screen, exit_rect.move(screen_shake_x, screen_shake_y))
 
-    controls = small_font.render("이동: WASD / 방향키     공격: SPACE     재시작: R     종료: ESC", True, TEXT)
+    controls = small_font.render(
+        "이동 WASD / 방향키   공격 SPACE   재시작 R   종료 ESC",
+        True,
+        TEXT,
+    )
     controls_rect = controls.get_rect(
         midbottom=(screen.get_width() // 2, screen.get_height() - 6)
     )
     screen.blit(controls, controls_rect)
     if final_cleared:
-        title = title_font.render("ALL STAGE CLEAR!", True, SUCCESS_TEXT)
+        title = title_font.render("모든 구역 정복!", True, SUCCESS_TEXT)
         screen.blit(title, title.get_rect(center=(SCREEN_WIDTH // 2, 42)))
-        label = small_font.render(f"CLEAR TIME: {format_clear_time(elapsed_time)}", True, TEXT)
+        label = small_font.render(
+            f"기록 시간: {format_clear_time(elapsed_time)}",
+            True,
+            TEXT,
+        )
         screen.blit(label, label.get_rect(center=(SCREEN_WIDTH // 2, 78)))
     elif game_over:
-        screen.blit(title_font.render("게임 오버", True, SUCCESS_TEXT), (320, 22))
+        title = title_font.render("게임 오버", True, SUCCESS_TEXT)
+        screen.blit(title, title.get_rect(center=(SCREEN_WIDTH // 2, 42)))
     if message:
         label = small_font.render(message, True, SUCCESS_TEXT)
         message_rect = label.get_rect(
@@ -481,12 +490,12 @@ def main():
     global _effect_timer_font
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-    pygame.display.set_caption("Dungeon Escape")
+    pygame.display.set_caption("던전 탈출")
     clock = pygame.time.Clock()
     touch_input = touch_controls.TouchControls(screen.get_size())
-    title_font = pygame.font.SysFont("malgungothic", 36)
-    small_font = pygame.font.SysFont("malgungothic", 22)
-    _effect_timer_font = pygame.font.Font(None, 16)
+    title_font = touch_controls.load_ui_font(36, bold=True)
+    small_font = touch_controls.load_ui_font(22)
+    _effect_timer_font = touch_controls.load_ui_font(16)
     room_rect = pygame.Rect(36, 96, 728, 438)
     floor_rect = room_rect.inflate(-18, -18)
     stage_tile_layers = tuple(
@@ -649,7 +658,7 @@ def main():
                                   monster_obstacles):
                     area_damage = combat_system.take_area_damage(monster_types.MAGE_AREA_DAMAGE)
                     if area_damage:
-                        show_message("보스의 광역 마법!")
+                        show_message("광역 마법에 맞았습니다!")
                 hostile_projectiles.extend(monster.drain_projectiles())
             if contact_damage or area_damage:
                 screen_shake_remaining = 0.5
@@ -665,10 +674,10 @@ def main():
                     rects.remove(rect)
                     if item_type == "H":
                         combat_system.heal()
-                        show_message("하트 회복!")
+                        show_message("회복 아이템을 획득했습니다!")
                     elif item_type == "P":
                         speed_remaining = SPEED_DURATION
-                        show_message("스피드 아이템 획득!")
+                        show_message("이동 속도가 증가했습니다!")
                     elif item_type == "B":
                         combat_system.activate_shield(SHIELD_DURATION)
                         show_message("보호막 활성화!")
@@ -681,7 +690,11 @@ def main():
                 projectiles.clear()
                 hostile_projectiles.clear()
                 load_stage()
-                show_message("보스 등장!" if stage_index == dungeon_map.BOSS_STAGE_INDEX else f"STAGE {stage_index + 1}")
+                show_message(
+                    "보스 등장!"
+                    if stage_index == dungeon_map.BOSS_STAGE_INDEX
+                    else f"스테이지 {stage_index + 1}"
+                )
 
         for projectile in projectiles:
             projectile.update(dt, walls)
@@ -697,7 +710,7 @@ def main():
                 projectile.active = False
                 if combat_system.take_area_damage(projectile.damage):
                     screen_shake_remaining = 0.5
-                    show_message("원거리 공격에 피격!")
+                    show_message("원거리 공격에 맞았습니다!")
         hostile_projectiles = [projectile for projectile in hostile_projectiles if projectile.active]
 
         if stage_index == dungeon_map.BOSS_STAGE_INDEX and reward_chest is None:
@@ -706,10 +719,10 @@ def main():
             if boss is not None and not boss.alive:
                 reward_chest = pygame.Rect(0, 0, 34, 28)
                 reward_chest.center = boss.rect.center
-                show_message("보스를 물리쳤다! 보상 상자를 획득하세요.")
+                show_message("보스를 처치했습니다! 보상 상자를 획득하세요.")
         if reward_chest is not None and player.colliderect(reward_chest):
             final_cleared = True
-            show_message("보상 획득! 던전 클리어!")
+            show_message("보상을 획득했습니다! 던전을 정복했습니다.")
 
         screen_shake_x = 0
         screen_shake_y = 0

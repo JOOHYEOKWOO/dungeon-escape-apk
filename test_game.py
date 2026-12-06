@@ -205,7 +205,7 @@ class DungeonEscapeTests(unittest.TestCase):
 
     def test_hp_hearts_render(self):
         surface = pygame.Surface((800, 600))
-        font = pygame.font.SysFont("malgungothic", 23)
+        font = main.touch_controls.load_ui_font(23)
 
         main.draw_hearts(surface, font, hp=2)
 
@@ -221,6 +221,14 @@ class DungeonEscapeTests(unittest.TestCase):
         )
         self.assertGreater(red_pixels, 0)
         self.assertGreater(empty_pixels, 0)
+
+    def test_bundled_font_supports_korean_game_text(self):
+        font = main.touch_controls.load_ui_font(22)
+        text = "던전 탈출"
+
+        self.assertTrue(main.touch_controls.FONT_PATH.is_file())
+        self.assertTrue(all(metric is not None for metric in font.metrics(text)))
+        self.assertGreater(font.size(text)[0], 0)
 
     def test_sword_energy_rotates_and_disappears_after_duration(self):
         player = pygame.Rect(67, 67, main.PLAYER_SIZE, main.PLAYER_SIZE)
@@ -407,26 +415,26 @@ class DungeonEscapeTests(unittest.TestCase):
         )
 
     def test_hud_and_message_text_fit_without_overlapping(self):
-        title_font = pygame.font.SysFont("malgungothic", 36)
-        small_font = pygame.font.SysFont("malgungothic", 22)
+        title_font = main.touch_controls.load_ui_font(36, bold=True)
+        small_font = main.touch_controls.load_ui_font(22)
         title_rect = title_font.render(
-            "Dungeon Escape",
+            "던전 탈출",
             True,
             main.TEXT,
         ).get_rect(topleft=main.TITLE_POSITION)
         hud_rects = [
             title_rect,
-            small_font.render("HP", True, main.TEXT).get_rect(topleft=(650, 22)),
-            small_font.render("STAGE 3 / 4", True, main.TEXT).get_rect(
+            small_font.render("체력", True, main.TEXT).get_rect(topleft=(624, 22)),
+            small_font.render("스테이지 3 / 4", True, main.TEXT).get_rect(
                 topleft=(36, main.HUD_STATUS_Y)
             ),
-            small_font.render("열쇠: 없음", True, main.TEXT).get_rect(
-                topleft=(190, main.HUD_STATUS_Y)
+            small_font.render("열쇠: 미보유", True, main.TEXT).get_rect(
+                topleft=(206, main.HUD_STATUS_Y)
             ),
-            small_font.render("레이저: 보유", True, main.TEXT).get_rect(
-                topleft=(320, main.HUD_STATUS_Y)
+            small_font.render("무기: 레이저", True, main.TEXT).get_rect(
+                topleft=(350, main.HUD_STATUS_Y)
             ),
-            small_font.render("TIME 99:59:59", True, main.TEXT).get_rect(
+            small_font.render("시간 99:59:59", True, main.TEXT).get_rect(
                 topleft=(650, main.HUD_STATUS_Y)
             ),
         ]
@@ -434,7 +442,7 @@ class DungeonEscapeTests(unittest.TestCase):
         for screen_height in (main.SCREEN_HEIGHT, 750):
             screen = pygame.Surface((main.SCREEN_WIDTH, screen_height))
             controls = small_font.render(
-                "이동: WASD / 방향키     공격: SPACE     재시작: R     종료: ESC",
+                "이동 WASD / 방향키   공격 SPACE   재시작 R   종료 ESC",
                 True,
                 main.TEXT,
             )
@@ -442,7 +450,7 @@ class DungeonEscapeTests(unittest.TestCase):
                 midbottom=(screen.get_width() // 2, screen.get_height() - 6)
             )
             message = small_font.render(
-                "보스를 물리쳤다! 보상 상자를 획득하세요.",
+                "보스를 처치했습니다! 보상 상자를 획득하세요.",
                 True,
                 main.SUCCESS_TEXT,
             )
@@ -498,7 +506,7 @@ class DungeonEscapeTests(unittest.TestCase):
         )
         screen = pygame.Surface((main.SCREEN_WIDTH, main.SCREEN_HEIGHT))
         rendered_text = []
-        original_sysfont = pygame.font.SysFont
+        original_load_font = main.touch_controls.load_ui_font
 
         class TrackingFont:
             def __init__(self, font):
@@ -508,18 +516,18 @@ class DungeonEscapeTests(unittest.TestCase):
                 rendered_text.append(text)
                 return self.font.render(text, *args, **kwargs)
 
-        def tracking_sysfont(*args, **kwargs):
-            return TrackingFont(original_sysfont(*args, **kwargs))
+        def tracking_load_font(*args, **kwargs):
+            return TrackingFont(original_load_font(*args, **kwargs))
 
         with patch.object(
-            main.touch_controls.pygame.font,
-            "SysFont",
-            side_effect=tracking_sysfont,
+            main.touch_controls,
+            "load_ui_font",
+            side_effect=tracking_load_font,
         ):
             controls.draw_clear(screen, "00:42")
 
-        self.assertIn("DUNGEON CLEAR!", rendered_text)
-        self.assertIn("CLEAR TIME  00:42", rendered_text)
+        self.assertIn("던전 정복!", rendered_text)
+        self.assertIn("기록 시간  00:42", rendered_text)
         self.assertIn(
             main.touch_controls.CLEAR_CONTROLS_TEXT,
             rendered_text,
@@ -535,32 +543,24 @@ class DungeonEscapeTests(unittest.TestCase):
         controls.draw_clear(screen, "00:42")
         center_x = main.SCREEN_WIDTH // 2
         center_y = main.SCREEN_HEIGHT // 2
-        title_font = pygame.font.SysFont(
-            "georgia,serif",
-            72,
-            bold=True,
-            italic=True,
-        )
+        title_font = main.touch_controls.load_ui_font(72, bold=True)
         rects = [
             main.touch_controls._ornament_text(
-                "DUNGEON CLEAR!",
+                "던전 정복!",
                 title_font,
             ).get_rect(center=(center_x, center_y - 102)),
-            pygame.font.SysFont(
-                "malgungothic",
+            main.touch_controls.load_ui_font(
                 28,
                 bold=True,
-            ).render("던전 정복 완료", True, (218, 210, 187)).get_rect(
+            ).render("모든 구역을 돌파했습니다", True, (218, 210, 187)).get_rect(
                 center=(center_x, center_y - 14)
             ),
-            pygame.font.SysFont(
-                "malgungothic",
+            main.touch_controls.load_ui_font(
                 23,
-            ).render("CLEAR TIME  00:42", True, (202, 202, 190)).get_rect(
+            ).render("기록 시간  00:42", True, (202, 202, 190)).get_rect(
                 center=(center_x, center_y + 30)
             ),
-            pygame.font.SysFont(
-                "malgungothic",
+            main.touch_controls.load_ui_font(
                 20,
                 bold=True,
             ).render(
@@ -578,8 +578,8 @@ class DungeonEscapeTests(unittest.TestCase):
 
     def test_precomputed_stage_tiles_match_direct_rendering(self):
         screen_size = (main.SCREEN_WIDTH, main.SCREEN_HEIGHT)
-        title_font = pygame.font.SysFont("malgungothic", 36)
-        small_font = pygame.font.SysFont("malgungothic", 22)
+        title_font = main.touch_controls.load_ui_font(36, bold=True)
+        small_font = main.touch_controls.load_ui_font(22)
         tile_layers = tuple(
             main.create_stage_tile_layer(self.floor_rect, stage_index)
             for stage_index in range(dungeon_map.get_stage_count())
@@ -623,9 +623,9 @@ class DungeonEscapeTests(unittest.TestCase):
     def test_active_effect_timer_font_is_created_once(self):
         previous_font = main._effect_timer_font
         main._effect_timer_font = None
-        original_font = pygame.font.Font
+        original_font = main.touch_controls.load_ui_font
         created_fonts = []
-        small_font = pygame.font.SysFont("malgungothic", 22)
+        small_font = main.touch_controls.load_ui_font(22)
 
         def create_font(*args, **kwargs):
             created_fonts.append(args)
@@ -633,8 +633,8 @@ class DungeonEscapeTests(unittest.TestCase):
 
         try:
             with patch.object(
-                main.pygame.font,
-                "Font",
+                main.touch_controls,
+                "load_ui_font",
                 side_effect=create_font,
             ):
                 for remaining in (8.0, 7.9, 7.8):
@@ -786,7 +786,7 @@ class DungeonEscapeTests(unittest.TestCase):
             final_cleared=True,
         )
 
-        self.assertIn("ALL STAGE CLEAR!", title_font.messages)
+        self.assertIn("모든 구역 정복!", title_font.messages)
 
     def test_r_restarts_at_start_position(self):
         player = pygame.Rect(0, 0, main.PLAYER_SIZE, main.PLAYER_SIZE)
@@ -1018,8 +1018,8 @@ class DungeonEscapeTests(unittest.TestCase):
             elapsed_time=65,
         )
 
-        self.assertIn("ALL STAGE CLEAR!", title_font.messages)
-        self.assertIn("CLEAR TIME: 01:05", small_font.messages)
+        self.assertIn("모든 구역 정복!", title_font.messages)
+        self.assertIn("기록 시간: 01:05", small_font.messages)
 
 
 if __name__ == "__main__":
