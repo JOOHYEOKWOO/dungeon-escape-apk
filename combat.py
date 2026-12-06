@@ -25,6 +25,7 @@ class CombatSystem:
     def __init__(self):
         self.max_hp = MAX_HP
         self.hp = MAX_HP
+        self.world_scale = 1.0
         self.facing = pygame.Vector2(1, 0)
         self.attack_cooldown = 0.0
         self.hit_cooldown = 0.0
@@ -59,14 +60,18 @@ class CombatSystem:
         if direction.length_squared() > 0:
             self.facing = direction.normalize()
 
+    def set_world_scale(self, scale):
+        self.world_scale = max(0.1, scale)
+
     def get_attack_rect(self, player_rect):
-        reach = player_rect.width / 2 + ATTACK_RANGE / 2
+        attack_range = max(8, round(ATTACK_RANGE * self.world_scale))
+        reach = player_rect.width / 2 + attack_range / 2
         center = pygame.Vector2(player_rect.center) + self.facing * reach
         return pygame.Rect(
-            round(center.x - ATTACK_RANGE / 2),
-            round(center.y - ATTACK_RANGE / 2),
-            ATTACK_RANGE,
-            ATTACK_RANGE,
+            round(center.x - attack_range / 2),
+            round(center.y - attack_range / 2),
+            attack_range,
+            attack_range,
         )
 
     def attack(self, player_rect, monsters: Iterable[Monster]):

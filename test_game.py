@@ -230,6 +230,54 @@ class DungeonEscapeTests(unittest.TestCase):
         self.assertTrue(all(metric is not None for metric in font.metrics(text)))
         self.assertGreater(font.size(text)[0], 0)
 
+    def test_mobile_layout_fits_landscape_and_portrait_screens(self):
+        for screen_size in ((854, 393), (393, 854)):
+            room = main.get_room_rect(screen_size)
+            self.assertTrue(pygame.Rect((0, 0), screen_size).contains(room))
+            inset = round(18 * main.get_ui_scale(screen_size))
+            floor = room.inflate(-inset, -inset)
+            for stage_index in range(dungeon_map.get_stage_count()):
+                tile_size = dungeon_map.get_tile_size(stage_index, floor)
+                self.assertGreater(tile_size, 0)
+                self.assertLessEqual(
+                    round(main.PLAYER_SIZE * main.get_world_scale(stage_index, floor))
+                    - 2 * main.PLAYER_COLLISION_INSET,
+                    tile_size,
+                )
+                for wall in dungeon_map.get_wall_rects(floor, stage_index):
+                    self.assertTrue(floor.contains(wall))
+            scale = main.get_ui_scale(screen_size)
+            layers = tuple(
+                main.create_stage_tile_layer(floor, stage_index)
+                for stage_index in range(dungeon_map.get_stage_count())
+            )
+            main.draw_dungeon(
+                pygame.Surface(screen_size),
+                main.touch_controls.load_ui_font(max(24, round(36 * scale)), bold=True),
+                main.touch_controls.load_ui_font(max(14, round(22 * scale))),
+                room,
+                stage_index=dungeon_map.BOSS_STAGE_INDEX,
+                speed_remaining=3.0,
+                shield_remaining=2.0,
+                message="보스를 처치했습니다! 보상 상자를 획득하세요.",
+                stage_tile_layers=layers,
+            )
+
+    def test_intro_uses_requested_english_game_title(self):
+        controls = main.touch_controls.TouchControls((393, 854), visible=True)
+        controls.intro_started_at = (
+            pygame.time.get_ticks() - main.touch_controls.INTRO_FADE_DURATION_MS
+        )
+        with patch.object(
+            main.touch_controls,
+            "_ornament_text",
+            wraps=main.touch_controls._ornament_text,
+        ) as ornament_text:
+            controls.draw_intro(pygame.Surface((393, 854)))
+
+        self.assertEqual(ornament_text.call_args.args[0], "Dungeon Escape")
+        self.assertTrue(pygame.Rect((0, 0), (393, 854)).contains(controls.start_button_rect))
+
     def test_sword_energy_rotates_and_disappears_after_duration(self):
         player = pygame.Rect(67, 67, main.PLAYER_SIZE, main.PLAYER_SIZE)
 
@@ -580,7 +628,7 @@ class DungeonEscapeTests(unittest.TestCase):
             main.touch_controls._ornament_text(
                 "던전 정복!",
                 title_font,
-            ).get_rect(center=(center_x, center_y - 102)),
+            ).get_rect(center=(center_x, center_y - 128)),
             main.touch_controls.load_ui_font(
                 28,
                 bold=True,

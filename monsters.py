@@ -48,15 +48,20 @@ class Monster:
     sprite = ()
     palette = {}
 
-    def __init__(self, spawn_rect, hp, speed, contact_damage=1, size=24, patrol_speed=None):
+    def __init__(self, spawn_rect, hp, speed, contact_damage=1, size=24, patrol_speed=None,
+                 world_scale=1.0):
         self.spawn_center = tuple(spawn_rect.center)
+        self.world_scale = max(0.1, world_scale)
+        size = max(8, round(size * self.world_scale))
         self.rect = pygame.Rect(0, 0, size, size)
         self.rect.center = self.spawn_center
         self.position = pygame.Vector2(self.spawn_center)
         self.max_hp = hp
         self.hp = hp
-        self.speed = speed
-        self.patrol_speed = patrol_speed if patrol_speed is not None else speed * 0.45
+        self.speed = speed * self.world_scale
+        self.patrol_speed = (
+            patrol_speed * self.world_scale if patrol_speed is not None else self.speed * 0.45
+        )
         self.contact_damage = contact_damage
         self.state = STATE_IDLE
         self._state_timer = 0.4
@@ -255,7 +260,7 @@ class Monster:
         grid = self._grid_for(walls)
         if grid is None:
             self._move_vector(target - self.position, delta_time, walls, bounds, other_monsters, speed)
-            return self.position.distance_to(target) <= 3
+            return self.position.distance_to(target) <= 3 * self.world_scale
 
         target_cell = self._cell_for(target, grid)
         start_cell = self._cell_for(self.position, grid)
@@ -282,12 +287,12 @@ class Monster:
             if not self._path:
                 return False
             waypoint = self._path[0]
-            if self.position.distance_to(waypoint) <= 2:
+            if self.position.distance_to(waypoint) <= 2 * self.world_scale:
                 self._path.pop(0)
                 waypoint = self._path[0] if self._path else self._cell_center(goal_cell, grid)
 
         self._move_vector(waypoint - self.position, delta_time, walls, bounds, other_monsters, speed)
-        return self.position.distance_to(waypoint) <= 3
+        return self.position.distance_to(waypoint) <= 3 * self.world_scale
 
     def move_toward(self, target_rect, delta_time, walls, bounds, other_monsters=()):
         return self.move_toward_point(
@@ -298,7 +303,10 @@ class Monster:
         origin = pygame.Vector2(self.spawn_center)
         for _ in range(12):
             angle = self._random.uniform(0, 360)
-            distance = self._random.uniform(PATROL_RADIUS * 0.35, PATROL_RADIUS)
+            distance = self._random.uniform(
+                PATROL_RADIUS * 0.35 * self.world_scale,
+                PATROL_RADIUS * self.world_scale,
+            )
             candidate = origin + pygame.Vector2(distance, 0).rotate(angle)
             candidate.x = max(bounds.left + self.rect.width / 2,
                               min(bounds.right - self.rect.width / 2, candidate.x))
@@ -325,7 +333,7 @@ class Monster:
             other_monsters,
             self.patrol_speed,
         )
-        if self.position.distance_to(self._patrol_target) <= 4:
+        if self.position.distance_to(self._patrol_target) <= 4 * self.world_scale:
             self.state = STATE_IDLE
             self._state_timer = self._random.uniform(0.35, 0.8)
             self._patrol_target = None
@@ -338,16 +346,16 @@ class Monster:
         distance = self.position.distance_to(target)
         route_available = (
             self._route_available_to(target, walls, delta_time)
-            if distance <= MELEE_AGGRO_RANGE or self.state in (STATE_CHASE, STATE_ATTACK)
+            if distance <= MELEE_AGGRO_RANGE * self.world_scale or self.state in (STATE_CHASE, STATE_ATTACK)
             else False
         )
 
         if self.state in (STATE_CHASE, STATE_ATTACK):
-            if distance > MELEE_LEASH_RANGE or not route_available:
+            if distance > MELEE_LEASH_RANGE * self.world_scale or not route_available:
                 self.state = STATE_RETURN
                 self._path = []
         elif self.state in (STATE_IDLE, STATE_PATROL):
-            if distance <= MELEE_AGGRO_RANGE and route_available:
+            if distance <= MELEE_AGGRO_RANGE * self.world_scale and route_available:
                 self.state = STATE_CHASE
                 self._path = []
 
@@ -365,7 +373,7 @@ class Monster:
             self.move_toward_point(
                 self.spawn_center, delta_time, walls, bounds, other_monsters, self.speed
             )
-            if self.position.distance_to(self.spawn_center) <= 5:
+            if self.position.distance_to(self.spawn_center) <= 5 * self.world_scale:
                 self.state = STATE_IDLE
                 self._state_timer = 0.3
                 self._patrol_target = None
@@ -381,18 +389,34 @@ class Monster:
         block = min(PIXEL_SIZE, max(1, self.rect.width // sprite_width))
         left = self.rect.centerx - sprite_width * block // 2
         top = self.rect.centery - len(rows) * block // 2
-        shadow = pygame.Rect(0, 0, self.rect.width + 6, 8)
+        shadow = pygame.Rect(
+            0, 0, self.rect.width + round(6 * self.world_scale),
+            max(2, round(8 * self.world_scale)),
+        )
         shadow.midtop = (self.rect.centerx, self.rect.bottom - 2)
         pygame.draw.ellipse(screen, (32, 27, 35), shadow)
-        outline = self.rect.inflate(4, 4)
-        pygame.draw.rect(screen, (25, 23, 31), outline, 2, border_radius=5)
+        outline = self.rect.inflate(round(4 * self.world_scale), round(4 * self.world_scale))
+        outline_width = max(1, round(2 * self.world_scale))
+        pygame.draw.rect(
+            screen,
+            (25, 23, 31),
+            outline,
+            outline_width,
+            border_radius=max(1, round(5 * self.world_scale)),
+        )
         for row_index, row in enumerate(rows):
             for column, pixel in enumerate(row):
                 color = self.palette.get(pixel)
                 if color is not None:
                     pygame.draw.rect(screen, color,
                         (left + column * block, top + row_index * block, block, block))
-        bar = pygame.Rect(self.rect.left, self.rect.top - 6, self.rect.width, 3)
+        bar_height = max(1, round(3 * self.world_scale))
+        bar = pygame.Rect(
+            self.rect.left,
+            self.rect.top - round(6 * self.world_scale),
+            self.rect.width,
+            bar_height,
+        )
         pygame.draw.rect(screen, (65, 30, 30), bar)
         bar.width = round(bar.width * self.hp / self.max_hp)
         pygame.draw.rect(screen, (220, 70, 70), bar)
@@ -424,8 +448,8 @@ class Goblin(Monster):
     )
     palette = {"g": (47, 130, 64), "s": (203, 151, 105), "e": (255, 236, 119), "b": (66, 47, 38)}
 
-    def __init__(self, spawn_rect):
-        super().__init__(spawn_rect, GOBLIN_HP, GOBLIN_SPEED, 1, 24, 54)
+    def __init__(self, spawn_rect, world_scale=1.0):
+        super().__init__(spawn_rect, GOBLIN_HP, GOBLIN_SPEED, 1, 24, 54, world_scale)
 
 
 class Charger(Monster):
@@ -436,8 +460,10 @@ class Charger(Monster):
     )
     palette = {"o": (120, 66, 43), "s": (184, 112, 78), "e": (255, 225, 125), "b": (51, 41, 38)}
 
-    def __init__(self, spawn_rect):
-        super().__init__(spawn_rect, ORC_HP, ORC_SPEED, ORC_CONTACT_DAMAGE, 28, 38)
+    def __init__(self, spawn_rect, world_scale=1.0):
+        super().__init__(
+            spawn_rect, ORC_HP, ORC_SPEED, ORC_CONTACT_DAMAGE, 28, 38, world_scale
+        )
         self._charge_direction = pygame.Vector2(1, 0)
         self._charge_remaining = 0.0
 
@@ -453,7 +479,7 @@ class Charger(Monster):
         distance = self.position.distance_to(target)
 
         if self.state in (STATE_IDLE, STATE_PATROL):
-            if (distance <= MELEE_AGGRO_RANGE
+            if (distance <= MELEE_AGGRO_RANGE * self.world_scale
                     and self._has_line_of_sight(self.position, target, walls)
                     and self._route_available_to(target, walls, delta_time)):
                 self.state = STATE_WINDUP
@@ -464,7 +490,7 @@ class Charger(Monster):
             else:
                 self._patrol(delta_time, walls, bounds, other_monsters)
         elif self.state == STATE_WINDUP:
-            if distance > MELEE_LEASH_RANGE or not self._has_line_of_sight(
+            if distance > MELEE_LEASH_RANGE * self.world_scale or not self._has_line_of_sight(
                     self.position, target, walls):
                 self.state = STATE_IDLE
                 self._state_timer = 0.3
@@ -475,7 +501,10 @@ class Charger(Monster):
                 self._state_timer -= delta_time
                 if self._state_timer <= 0:
                     self.state = STATE_CHARGE
-                    self._charge_remaining = min(CHARGER_DISTANCE, max(90, distance + 36))
+                    self._charge_remaining = min(
+                        CHARGER_DISTANCE * self.world_scale,
+                        max(90 * self.world_scale, distance + 36 * self.world_scale),
+                    )
         elif self.state == STATE_CHARGE:
             travelled = self._move_vector(
                 self._charge_direction * self._charge_remaining,
@@ -483,7 +512,7 @@ class Charger(Monster):
                 walls,
                 bounds,
                 other_monsters,
-                min(CHARGER_SPEED, player_speed * 1.4),
+                min(CHARGER_SPEED * self.world_scale, player_speed * 1.4),
             )
             self._charge_remaining -= travelled
             if travelled <= 0.1 or self._charge_remaining <= 0:
@@ -500,10 +529,13 @@ class Charger(Monster):
         if not self.telegraphing:
             return
         start = pygame.Vector2(self.rect.center) + pygame.Vector2(offset)
-        end = start + self._charge_direction * 96
-        pygame.draw.circle(screen, (255, 174, 76), start, 15, 2)
-        pygame.draw.line(screen, (255, 89, 58), start, end, 4)
-        pygame.draw.circle(screen, (255, 224, 152), end, 5)
+        end = start + self._charge_direction * 96 * self.world_scale
+        pygame.draw.circle(
+            screen, (255, 174, 76), start, max(2, round(15 * self.world_scale)),
+            max(1, round(2 * self.world_scale)),
+        )
+        pygame.draw.line(screen, (255, 89, 58), start, end, max(1, round(4 * self.world_scale)))
+        pygame.draw.circle(screen, (255, 224, 152), end, max(2, round(5 * self.world_scale)))
 
     def reset(self):
         super().reset()
@@ -516,16 +548,19 @@ class Orc(Charger):
 
 
 class EnemyProjectile:
-    def __init__(self, position, direction, speed=ARCHER_PROJECTILE_SPEED, damage=1):
+    def __init__(self, position, direction, speed=ARCHER_PROJECTILE_SPEED, damage=1,
+                 world_scale=1.0):
         self.position = pygame.Vector2(position)
         self.direction = pygame.Vector2(direction)
         if self.direction.length_squared() == 0:
             self.direction.update(1, 0)
         else:
             self.direction.normalize_ip()
-        self.speed = speed
+        self.world_scale = max(0.1, world_scale)
+        self.speed = speed * self.world_scale
         self.damage = damage
-        self.rect = pygame.Rect(0, 0, 8, 8)
+        size = max(4, round(8 * self.world_scale))
+        self.rect = pygame.Rect(0, 0, size, size)
         self.rect.center = self.position
         self.active = True
 
@@ -549,8 +584,8 @@ class EnemyProjectile:
     def draw(self, screen, offset=(0, 0)):
         if self.active:
             center = (self.rect.centerx + offset[0], self.rect.centery + offset[1])
-            pygame.draw.circle(screen, (255, 105, 68), center, 6)
-            pygame.draw.circle(screen, (255, 222, 162), center, 2)
+            pygame.draw.circle(screen, (255, 105, 68), center, max(2, round(6 * self.world_scale)))
+            pygame.draw.circle(screen, (255, 222, 162), center, max(1, round(2 * self.world_scale)))
 
 
 class SkeletonArcher(Monster):
@@ -561,8 +596,10 @@ class SkeletonArcher(Monster):
     palette = {"s": (183, 177, 164), "w": (79, 56, 49), "e": (255, 222, 137),
                "p": (105, 72, 131), "b": (55, 43, 38)}
 
-    def __init__(self, spawn_rect):
-        super().__init__(spawn_rect, SKELETON_ARCHER_HP, SKELETON_ARCHER_SPEED, 1, 26, 42)
+    def __init__(self, spawn_rect, world_scale=1.0):
+        super().__init__(
+            spawn_rect, SKELETON_ARCHER_HP, SKELETON_ARCHER_SPEED, 1, 26, 42, world_scale
+        )
         self.attack_cooldown = 0.65
         self.projectiles = []
         self._strafe_target = None
@@ -578,7 +615,7 @@ class SkeletonArcher(Monster):
         visible = self._has_line_of_sight(self.position, target, walls)
         movement_speed = min(self.speed, player_speed * 0.55)
 
-        if distance > ARCHER_SIGHT_RANGE:
+        if distance > ARCHER_SIGHT_RANGE * self.world_scale:
             if self.state in (STATE_APPROACH, STATE_RETREAT, STATE_ATTACK):
                 self.state = STATE_RETURN
                 self._path = []
@@ -586,7 +623,7 @@ class SkeletonArcher(Monster):
                 self.move_toward_point(
                     self.spawn_center, delta_time, walls, bounds, other_monsters, self.speed
                 )
-                if self.position.distance_to(self.spawn_center) <= 5:
+                if self.position.distance_to(self.spawn_center) <= 5 * self.world_scale:
                     self.state = STATE_IDLE
                     self._state_timer = 0.3
             else:
@@ -599,19 +636,19 @@ class SkeletonArcher(Monster):
             self._patrol(delta_time, walls, bounds, other_monsters)
             return False
 
-        if not visible or distance > ARCHER_MAX_RANGE:
+        if not visible or distance > ARCHER_MAX_RANGE * self.world_scale:
             self.state = STATE_APPROACH
             self._strafe_target = None
             self.move_toward_point(
                 target, delta_time, walls, bounds, other_monsters, movement_speed
             )
-        elif distance < ARCHER_MIN_RANGE:
+        elif distance < ARCHER_MIN_RANGE * self.world_scale:
             self.state = STATE_RETREAT
             self._strafe_target = None
             away = self.position - target
             if away.length_squared() == 0:
                 away.update(1, 0)
-            destination = self.position + away.normalize() * ARCHER_MIN_RANGE
+            destination = self.position + away.normalize() * ARCHER_MIN_RANGE * self.world_scale
             self.move_toward_point(
                 destination, delta_time, walls, bounds, other_monsters, movement_speed
             )
@@ -619,11 +656,11 @@ class SkeletonArcher(Monster):
             self.state = STATE_ATTACK
             self._strafe_timer -= delta_time
             if self._strafe_target is None or self._strafe_timer <= 0 \
-                    or self.position.distance_to(self._strafe_target) <= 5:
+                    or self.position.distance_to(self._strafe_target) <= 5 * self.world_scale:
                 self._strafe_side *= -1
                 perpendicular = (target - self.position).rotate(90 * self._strafe_side)
                 if perpendicular.length_squared():
-                    perpendicular.scale_to_length(44)
+                    perpendicular.scale_to_length(44 * self.world_scale)
                 self._strafe_target = self.position + perpendicular
                 self._strafe_timer = 1.0
             self.move_toward_point(
@@ -631,7 +668,13 @@ class SkeletonArcher(Monster):
                 movement_speed * 0.65
             )
             if self.attack_cooldown <= 0:
-                self.projectiles.append(EnemyProjectile(self.rect.center, target - self.position))
+                self.projectiles.append(
+                    EnemyProjectile(
+                        self.rect.center,
+                        target - self.position,
+                        world_scale=self.world_scale,
+                    )
+                )
                 self.attack_cooldown = ARCHER_ATTACK_COOLDOWN
         return False
 
@@ -650,10 +693,10 @@ class SkeletonArcher(Monster):
 
 
 class MageAttackZone:
-    def __init__(self, center):
+    def __init__(self, center, world_scale=1.0):
         self.center = pygame.Vector2(center)
         self.remaining = MAGE_TELEGRAPH_DURATION
-        self.radius = MAGE_ATTACK_RADIUS
+        self.radius = max(6, round(MAGE_ATTACK_RADIUS * world_scale))
 
     def update(self, delta_time):
         self.remaining = max(0.0, self.remaining - delta_time)
@@ -687,8 +730,11 @@ class SkeletonMage(Monster):
     )
     palette = {"w": (224, 218, 198), "s": (183, 177, 164), "e": (118, 231, 255), "p": (104, 60, 154)}
 
-    def __init__(self, spawn_rect):
-        super().__init__(spawn_rect, SKELETON_MAGE_HP, SKELETON_MAGE_SPEED, 1, 42)
+    def __init__(self, spawn_rect, world_scale=1.0):
+        super().__init__(
+            spawn_rect, SKELETON_MAGE_HP, SKELETON_MAGE_SPEED, 1, 42,
+            world_scale=world_scale,
+        )
         self.attack_cooldown = MAGE_ATTACK_COOLDOWN
         self.attack_zones = []
         self._random = random.Random()
@@ -698,7 +744,7 @@ class SkeletonMage(Monster):
         return bool(self.attack_zones)
 
     def _start_volley(self, target_rect, bounds):
-        inset = MAGE_ATTACK_RADIUS + 4
+        inset = round((MAGE_ATTACK_RADIUS + 4) * self.world_scale)
         safe_left, safe_right = bounds.left + inset, bounds.right - inset
         safe_top, safe_bottom = bounds.top + inset, bounds.bottom - inset
         player_center = pygame.Vector2(target_rect.center)
@@ -708,7 +754,9 @@ class SkeletonMage(Monster):
         for _ in range(2):
             centers.append((self._random.uniform(safe_left, safe_right),
                              self._random.uniform(safe_top, safe_bottom)))
-        self.attack_zones = [MageAttackZone(center) for center in centers]
+        self.attack_zones = [
+            MageAttackZone(center, self.world_scale) for center in centers
+        ]
 
     def update(self, delta_time, target_rect, walls, bounds, player_speed=PLAYER_BASE_SPEED,
                other_monsters=()):
@@ -749,7 +797,7 @@ class SkeletonMage(Monster):
         self.attack_zones = []
 
 
-def create_monster(kind, spawn_rect):
+def create_monster(kind, spawn_rect, world_scale=1.0):
     constructors = {
         "goblin": Goblin,
         "orc": Orc,
@@ -759,4 +807,4 @@ def create_monster(kind, spawn_rect):
     }
     if kind not in constructors:
         raise ValueError(f"Unknown monster kind: {kind}")
-    return constructors[kind](spawn_rect)
+    return constructors[kind](spawn_rect, world_scale)

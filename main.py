@@ -1,5 +1,6 @@
 import math
 import random
+import sys
 import pygame
 
 import combat
@@ -55,20 +56,23 @@ def advance_message(message, remaining, delta_time):
 
 
 class LaserProjectile:
-    def __init__(self, position, direction):
+    def __init__(self, position, direction, world_scale=1.0):
+        self.world_scale = max(0.1, world_scale)
         self.direction = pygame.Vector2(direction)
         if self.direction.length_squared() == 0:
             self.direction.update(1, 0)
         else:
             self.direction.normalize_ip()
-        self.rect = pygame.Rect(round(position.x - 4), round(position.y - 4), 8, 8)
+        size = max(4, round(8 * self.world_scale))
+        self.rect = pygame.Rect(0, 0, size, size)
+        self.rect.center = (round(position.x), round(position.y))
         self.active = True
 
     def update(self, delta_time, walls):
         if not self.active:
             return
-        self.rect.x += round(self.direction.x * LASER_SPEED * delta_time)
-        self.rect.y += round(self.direction.y * LASER_SPEED * delta_time)
+        self.rect.x += round(self.direction.x * LASER_SPEED * self.world_scale * delta_time)
+        self.rect.y += round(self.direction.y * LASER_SPEED * self.world_scale * delta_time)
         if any(self.rect.colliderect(wall) for wall in walls):
             self.active = False
 
@@ -77,8 +81,8 @@ class LaserProjectile:
 
     def draw(self, screen):
         if self.active:
-            pygame.draw.circle(screen, LASER_COLOR, self.rect.center, 7)
-            pygame.draw.circle(screen, (210, 245, 255), self.rect.center, 3)
+            pygame.draw.circle(screen, LASER_COLOR, self.rect.center, max(2, round(7 * self.world_scale)))
+            pygame.draw.circle(screen, (210, 245, 255), self.rect.center, max(1, round(3 * self.world_scale)))
 
 
 def create_synth_sound(kind):
@@ -117,56 +121,118 @@ def create_synth_sound(kind):
 
 def draw_hearts(screen, small_font, hp=MAX_HP):
     width = screen.get_width()
-    screen.blit(small_font.render("체력", True, TEXT), (width - 184, 13))
+    scale = get_ui_scale(screen.get_size())
+    screen.blit(small_font.render("체력", True, TEXT), (width - round(164 * scale), round(13 * scale)))
     for index in range(MAX_HP):
-        x, y = width - 115 + index * 25, 30
+        x, y = width - round(105 * scale) + round(index * 25 * scale), round(25 * scale)
         color = HEART_COLOR if index < hp else HEART_EMPTY
-        pygame.draw.circle(screen, color, (x - 5, y), 7)
-        pygame.draw.circle(screen, color, (x + 5, y), 7)
-        pygame.draw.polygon(screen, color, ((x - 12, y + 2), (x + 12, y + 2), (x, y + 13)))
+        radius = max(4, round(7 * scale))
+        half = max(3, round(5 * scale))
+        pygame.draw.circle(screen, color, (x - half, y), radius)
+        pygame.draw.circle(screen, color, (x + half, y), radius)
+        pygame.draw.polygon(
+            screen,
+            color,
+            ((x - round(12 * scale), y + round(2 * scale)),
+             (x + round(12 * scale), y + round(2 * scale)),
+             (x, y + round(13 * scale))),
+        )
     screen.blit(
         small_font.render(f"{max(0, hp)}/{MAX_HP}", True, TEXT),
-        (width - 42, 18),
+        (width - round(42 * scale), round(15 * scale)),
+    )
+
+
+def get_ui_scale(screen_size):
+    width, _ = screen_size
+    return max(0.65, min(width / SCREEN_WIDTH, 1.4))
+
+
+def get_room_rect(screen_size):
+    width, height = screen_size
+    scale = get_ui_scale(screen_size)
+    compact = width < 720
+    margin = round((18 if compact else 36) * scale)
+    if compact:
+        top, bottom = round(154 * scale), round(166 * scale)
+    elif width / max(1, height) >= 1.6:
+        top, bottom = round(84 * scale), round(74 * scale)
+    else:
+        top, bottom = round(96 * scale), round(166 * scale)
+    return pygame.Rect(
+        margin,
+        top,
+        max(1, width - margin * 2),
+        max(1, height - top - bottom),
+    )
+
+
+def get_world_scale(stage_index, floor_rect):
+    return (
+        dungeon_map.get_tile_size(stage_index, floor_rect)
+        / dungeon_map.get_tile_size(stage_index)
     )
 
 
 def draw_adventurer(screen, player_rect, facing_left=False, walking=False, animation_time=0.0,
                     attack_direction=None, attack_time_remaining=0.0):
+    scale = max(0.35, player_rect.width / PLAYER_SIZE)
     body_color = (119, 31, 42) if facing_left else (190, 43, 55)
-    body = pygame.Rect(0, 0, 18, 24)
+    body = pygame.Rect(0, 0, max(7, round(18 * scale)), max(9, round(24 * scale)))
     body.center = player_rect.center
     pygame.draw.ellipse(
         screen,
         (34, 28, 29),
-        (body.left - 3, body.bottom - 1, body.width + 6, 8),
+        (body.left - round(3 * scale), body.bottom - round(scale),
+         body.width + round(6 * scale), max(2, round(8 * scale))),
     )
-    pygame.draw.rect(screen, (47, 28, 34), body.inflate(4, 4), border_radius=5)
+    pygame.draw.rect(
+        screen,
+        (47, 28, 34),
+        body.inflate(round(4 * scale), round(4 * scale)),
+        border_radius=max(1, round(5 * scale)),
+    )
     pygame.draw.rect(screen, body_color, body)
     pygame.draw.line(
         screen,
         (226, 180, 122),
-        (body.centerx, body.top + 9),
-        (body.centerx, body.bottom - 4),
-        2,
+        (body.centerx, body.top + round(9 * scale)),
+        (body.centerx, body.bottom - round(4 * scale)),
+        max(1, round(2 * scale)),
     )
-    pygame.draw.circle(screen, (78, 43, 36), (body.centerx, body.top + 4), 6)
-    pygame.draw.circle(screen, (239, 184, 135), (body.centerx, body.top + 4), 5)
-    eye_x = body.centerx + (-2 if facing_left else 2)
-    pygame.draw.circle(screen, (45, 37, 34), (eye_x, body.top + 4), 1)
-    foot_y = body.bottom - 2
-    foot_shift = 3 if walking and int(animation_time / 0.14) % 2 else 0
-    pygame.draw.line(screen, (74, 48, 37), (body.left + 4, foot_y), (body.left + foot_shift, foot_y + 5), 3)
-    pygame.draw.line(screen, (74, 48, 37), (body.right - 5, foot_y), (body.right - 4 - foot_shift, foot_y + 5), 3)
+    head_y = body.top + round(4 * scale)
+    pygame.draw.circle(screen, (78, 43, 36), (body.centerx, head_y), max(2, round(6 * scale)))
+    pygame.draw.circle(screen, (239, 184, 135), (body.centerx, head_y), max(2, round(5 * scale)))
+    eye_x = body.centerx + round((-2 if facing_left else 2) * scale)
+    pygame.draw.circle(screen, (45, 37, 34), (eye_x, head_y), max(1, round(scale)))
+    foot_y = body.bottom - round(2 * scale)
+    foot_shift = round(3 * scale) if walking and int(animation_time / 0.14) % 2 else 0
+    pygame.draw.line(
+        screen, (74, 48, 37),
+        (body.left + round(4 * scale), foot_y),
+        (body.left + foot_shift, foot_y + round(5 * scale)),
+        max(1, round(3 * scale)),
+    )
+    pygame.draw.line(
+        screen, (74, 48, 37),
+        (body.right - round(5 * scale), foot_y),
+        (body.right - round(4 * scale) - foot_shift, foot_y + round(5 * scale)),
+        max(1, round(3 * scale)),
+    )
     if attack_direction is not None and attack_time_remaining > 0:
         direction = pygame.Vector2(attack_direction)
         if direction.length_squared() == 0:
             direction.update(1, 0)
         direction.normalize_ip()
-        end = pygame.Vector2(player_rect.center) + direction * 31
-        pygame.draw.line(screen, (230, 230, 240), player_rect.center, end, 4)
+        end = pygame.Vector2(player_rect.center) + direction * 31 * scale
+        pygame.draw.line(screen, (230, 230, 240), player_rect.center, end, max(1, round(4 * scale)))
     else:
         facing = -1 if facing_left else 1
-        pygame.draw.line(screen, (220, 229, 232), body.center, (body.centerx + facing * 15, body.centery), 3)
+        pygame.draw.line(
+            screen, (220, 229, 232), body.center,
+            (body.centerx + round(facing * 15 * scale), body.centery),
+            max(1, round(3 * scale)),
+        )
 
 
 def draw_sword_energy(screen, player_rect, attack_direction, time_remaining):
@@ -177,13 +243,16 @@ def draw_sword_energy(screen, player_rect, attack_direction, time_remaining):
         direction.update(1, 0)
     direction.normalize_ip()
     alpha = max(0, min(255, round(255 * time_remaining / SWORD_TRAIL_DURATION)))
-    effect = pygame.Surface((SWORD_TRAIL_SIZE, SWORD_TRAIL_SIZE), pygame.SRCALPHA)
-    center = pygame.Vector2(SWORD_TRAIL_SIZE / 2, SWORD_TRAIL_SIZE / 2)
+    scale = max(0.35, player_rect.width / PLAYER_SIZE)
+    trail_size = max(34, round(SWORD_TRAIL_SIZE * scale))
+    effect = pygame.Surface((trail_size, trail_size), pygame.SRCALPHA)
+    center = pygame.Vector2(trail_size / 2, trail_size / 2)
     points = [tuple(center + direction.rotate(angle) * radius) for angle, radius in
-              [(-65, 34), (-35, 29), (0, 27), (35, 29), (65, 34), (45, 22), (0, 20), (-45, 22)]]
+              [(-65, 34 * scale), (-35, 29 * scale), (0, 27 * scale), (35, 29 * scale),
+               (65, 34 * scale), (45, 22 * scale), (0, 20 * scale), (-45, 22 * scale)]]
     pygame.draw.polygon(effect, (255, 174, 24, alpha), points)
-    effect_rect = effect.get_rect(center=(player_rect.centerx + round(direction.x * 5),
-                                          player_rect.centery + round(direction.y * 5)))
+    effect_rect = effect.get_rect(center=(player_rect.centerx + round(direction.x * 5 * scale),
+                                          player_rect.centery + round(direction.y * 5 * scale)))
     screen.blit(effect, effect_rect)
 
 
@@ -275,42 +344,110 @@ def format_clear_time(total_seconds):
 
 def draw_key(screen, rect):
     center = rect.center
-    pygame.draw.circle(screen, KEY_COLOR, (center[0] - 5, center[1] - 4), 5)
-    pygame.draw.line(screen, KEY_COLOR, (center[0], center[1] - 1), (center[0] + 9, center[1] + 8), 4)
-    pygame.draw.line(screen, KEY_COLOR, (center[0] + 6, center[1] + 5), (center[0] + 9, center[1] + 2), 3)
+    scale = max(0.35, rect.width / 40)
+    pygame.draw.circle(
+        screen, KEY_COLOR,
+        (center[0] - round(5 * scale), center[1] - round(4 * scale)),
+        max(2, round(5 * scale)),
+    )
+    pygame.draw.line(
+        screen, KEY_COLOR,
+        (center[0], center[1] - round(scale)),
+        (center[0] + round(9 * scale), center[1] + round(8 * scale)),
+        max(1, round(4 * scale)),
+    )
+    pygame.draw.line(
+        screen, KEY_COLOR,
+        (center[0] + round(6 * scale), center[1] + round(5 * scale)),
+        (center[0] + round(9 * scale), center[1] + round(2 * scale)),
+        max(1, round(3 * scale)),
+    )
 
 
 def draw_item(screen, item_type, rect):
     cx, cy = rect.center
+    scale = max(0.35, rect.width / 40)
     if item_type == "H":
-        pygame.draw.circle(screen, HEART_COLOR, (cx - 5, cy - 3), 6)
-        pygame.draw.circle(screen, HEART_COLOR, (cx + 5, cy - 3), 6)
-        pygame.draw.polygon(screen, HEART_COLOR, ((cx - 11, cy), (cx + 11, cy), (cx, cy + 13)))
+        pygame.draw.circle(
+            screen, HEART_COLOR, (cx - round(5 * scale), cy - round(3 * scale)),
+            max(2, round(6 * scale)),
+        )
+        pygame.draw.circle(
+            screen, HEART_COLOR, (cx + round(5 * scale), cy - round(3 * scale)),
+            max(2, round(6 * scale)),
+        )
+        pygame.draw.polygon(
+            screen, HEART_COLOR,
+            ((cx - round(11 * scale), cy), (cx + round(11 * scale), cy),
+             (cx, cy + round(13 * scale))),
+        )
     elif item_type == "P":
-        pygame.draw.rect(screen, SPEED_COLOR, rect.inflate(-8, -8), border_radius=5)
-        pygame.draw.polygon(screen, (235, 255, 245), ((cx - 5, cy - 8), (cx + 7, cy), (cx - 1, cy + 8), (cx - 1, cy + 2), (cx - 8, cy + 2)))
+        inset = round(8 * scale)
+        pygame.draw.rect(
+            screen, SPEED_COLOR, rect.inflate(-inset, -inset),
+            border_radius=max(1, round(5 * scale)),
+        )
+        pygame.draw.polygon(
+            screen, (235, 255, 245),
+            ((cx - round(5 * scale), cy - round(8 * scale)),
+             (cx + round(7 * scale), cy),
+             (cx - round(scale), cy + round(8 * scale)),
+             (cx - round(scale), cy + round(2 * scale)),
+             (cx - round(8 * scale), cy + round(2 * scale))),
+        )
     elif item_type == "B":
-        pygame.draw.rect(screen, SHIELD_COLOR, rect.inflate(-7, -7), border_radius=5)
-        pygame.draw.polygon(screen, (210, 245, 255), ((cx, cy - 10), (cx + 8, cy - 6), (cx + 6, cy + 6), (cx, cy + 11), (cx - 6, cy + 6), (cx - 8, cy - 6)))
+        inset = round(7 * scale)
+        pygame.draw.rect(
+            screen, SHIELD_COLOR, rect.inflate(-inset, -inset),
+            border_radius=max(1, round(5 * scale)),
+        )
+        pygame.draw.polygon(
+            screen, (210, 245, 255),
+            ((cx, cy - round(10 * scale)), (cx + round(8 * scale), cy - round(6 * scale)),
+             (cx + round(6 * scale), cy + round(6 * scale)),
+             (cx, cy + round(11 * scale)),
+             (cx - round(6 * scale), cy + round(6 * scale)),
+             (cx - round(8 * scale), cy - round(6 * scale))),
+        )
     elif item_type == "G":
-        pygame.draw.rect(screen, (64, 78, 112), (cx - 10, cy - 5, 23, 10))
-        pygame.draw.rect(screen, LASER_COLOR, (cx + 7, cy - 2, 9, 4))
-        pygame.draw.rect(screen, (48, 58, 90), (cx - 3, cy + 4, 7, 10))
+        pygame.draw.rect(
+            screen, (64, 78, 112),
+            (cx - round(10 * scale), cy - round(5 * scale),
+             max(2, round(23 * scale)), max(2, round(10 * scale))),
+        )
+        pygame.draw.rect(
+            screen, LASER_COLOR,
+            (cx + round(7 * scale), cy - round(2 * scale),
+             max(1, round(9 * scale)), max(1, round(4 * scale))),
+        )
+        pygame.draw.rect(
+            screen, (48, 58, 90),
+            (cx - round(3 * scale), cy + round(4 * scale),
+             max(1, round(7 * scale)), max(2, round(10 * scale))),
+        )
 
 
-def draw_active_effects(screen, small_font, speed_remaining, shield_remaining):
+def draw_active_effects(screen, small_font, speed_remaining, shield_remaining, compact=False):
     global _effect_timer_font
     effects = (("P", speed_remaining), ("B", shield_remaining))
+    scale = get_ui_scale(screen.get_size())
     for index, (kind, remaining) in enumerate(effects):
         if remaining <= 0:
             continue
-        rect = pygame.Rect(0, 0, 30, 30)
-        rect.center = (515 + index * 55, 24)
+        size = max(18, round(30 * scale))
+        rect = pygame.Rect(0, 0, size, size)
+        if compact:
+            rect.center = (
+                screen.get_width() // 2 + round((index * 48 - 24) * scale),
+                round(116 * scale),
+            )
+        else:
+            rect.center = (round((515 + index * 55) * scale), round(24 * scale))
         draw_item(screen, kind, rect)
         if _effect_timer_font is None:
-            _effect_timer_font = touch_controls.load_ui_font(16)
+            _effect_timer_font = touch_controls.load_ui_font(max(12, round(16 * scale)))
         label = _effect_timer_font.render(f"{remaining:.1f}초", True, TEXT)
-        screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom + 5)))
+        screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom + round(5 * scale))))
 
 
 def draw_dungeon_gate(screen, rect):
@@ -336,43 +473,75 @@ def draw_reward_chest(screen, rect):
 
 def draw_cave_tile(screen, rect, tile, column, row):
     seed = (column * 92821 + row * 68917) & 0xFFFFFFFF
+    scale = max(0.35, min(rect.width, rect.height) / 40)
+
+    def detail(value):
+        return max(1, round(value * scale))
+
+    def scaled(value):
+        return round(value * scale)
+
     if tile == "#":
         pygame.draw.rect(screen, (47, 42, 42), rect)
-        inset = 2 + seed % 4
-        points = ((rect.left + inset, rect.top + 4),
+        inset = detail(2 + seed % 4)
+        points = ((rect.left + inset, rect.top + detail(4)),
                   (rect.left + rect.width // 3, rect.top + inset),
-                  (rect.right - 4, rect.top + 3 + seed % 5),
+                  (rect.right - detail(4), rect.top + detail(3 + seed % 5)),
                   (rect.right - inset, rect.top + rect.height // 2),
-                  (rect.right - 4, rect.bottom - 4),
+                  (rect.right - detail(4), rect.bottom - detail(4)),
                   (rect.left + rect.width // 2, rect.bottom - inset),
-                  (rect.left + 3, rect.bottom - 3),
+                  (rect.left + detail(3), rect.bottom - detail(3)),
                   (rect.left + inset, rect.top + rect.height // 2))
         pygame.draw.polygon(screen, (78, 67, 59), points)
-        pygame.draw.lines(screen, (119, 96, 73), True, points, 2)
-        pygame.draw.line(screen, (48, 45, 43), (rect.left + 6, rect.top + rect.height // 2),
-                         (rect.left + rect.width // 2, rect.top + 8), 2)
+        pygame.draw.lines(screen, (119, 96, 73), True, points, detail(2))
+        pygame.draw.line(
+            screen,
+            (48, 45, 43),
+            (rect.left + detail(6), rect.top + rect.height // 2),
+            (rect.left + rect.width // 2, rect.top + detail(8)),
+            detail(2),
+        )
         pygame.draw.polygon(screen, (56, 76, 52),
-                            ((rect.left + 4, rect.bottom - 5),
-                             (rect.left + 12 + seed % 8, rect.bottom - 7),
-                             (rect.left + 17, rect.bottom - 2)))
+                            ((rect.left + detail(4), rect.bottom - detail(5)),
+                             (rect.left + detail(12 + seed % 8), rect.bottom - detail(7)),
+                             (rect.left + detail(17), rect.bottom - detail(2))))
         for i in range(3):
-            x = rect.left + 5 + (seed >> (i * 3) & 0xF) % max(1, rect.width - 10)
-            y = rect.top + 5 + (seed >> (i * 5 + 2) & 0xF) % max(1, rect.height - 10)
+            margin_x = detail(5)
+            margin_y = detail(5)
+            x = rect.left + margin_x + (seed >> (i * 3) & 0xF) % max(1, rect.width - margin_x * 2)
+            y = rect.top + margin_y + (seed >> (i * 5 + 2) & 0xF) % max(1, rect.height - margin_y * 2)
             pygame.draw.circle(screen, (104, 85, 68), (x, y), 1 + (seed >> i & 1))
     else:
         pygame.draw.rect(screen, (31, 39, 38), rect)
-        pygame.draw.rect(screen, (42, 51, 47), rect.inflate(-3, -3))
-        pygame.draw.line(screen, (54, 63, 54), (rect.left + 5, rect.top + 9),
-                         (rect.left + 12 + seed % 12, rect.top + 7 + seed % 5), 1)
-        pygame.draw.line(screen, (26, 33, 33), (rect.left + 9, rect.bottom - 5),
-                         (rect.left + 15 + seed % 10, rect.bottom - 13), 1)
+        inner_inset = detail(3)
+        rect_inset = rect.inflate(-inner_inset, -inner_inset)
+        pygame.draw.rect(screen, (42, 51, 47), rect_inset)
+        pygame.draw.line(
+            screen,
+            (54, 63, 54),
+            (rect.left + detail(5), rect.top + detail(9)),
+            (rect.left + detail(12 + seed % 12), rect.top + detail(7 + seed % 5)),
+            1,
+        )
+        pygame.draw.line(
+            screen,
+            (26, 33, 33),
+            (rect.left + detail(9), rect.bottom - detail(5)),
+            (rect.left + detail(15 + seed % 10), rect.bottom - detail(13)),
+            1,
+        )
         if seed % 7 == 0:
-            pygame.draw.circle(screen, (52, 91, 72), (rect.centerx + (seed % 9) - 4, rect.centery), 2)
+            pygame.draw.circle(
+                screen,
+                (52, 91, 72),
+                (rect.centerx + scaled(seed % 9 - 4), rect.centery),
+                detail(2),
+            )
         if row > 0 and seed % 11 == 0:
             pygame.draw.polygon(screen, (73, 82, 68),
-                                ((rect.centerx - 5, rect.top + 1),
-                                 (rect.centerx + 5, rect.top + 1),
-                                 (rect.centerx, rect.top + 9)))
+                                ((rect.centerx - detail(5), rect.top + detail(1)),
+                                 (rect.centerx + detail(5), rect.top + detail(1)),
+                                 (rect.centerx, rect.top + detail(9))))
     pygame.draw.rect(screen, (20, 25, 26), rect, 1)
 
 
@@ -409,7 +578,11 @@ def draw_hud_chip(screen, font, text, rect, color=TEXT):
     pygame.draw.rect(screen, (28, 34, 34), rect, border_radius=8)
     pygame.draw.rect(screen, (72, 76, 65), rect, 1, border_radius=8)
     label = font.render(text, True, color)
-    screen.blit(label, label.get_rect(midleft=(rect.left + 10, rect.centery)))
+    label_rect = label.get_rect(midleft=(rect.left + max(6, rect.height // 3), rect.centery))
+    previous_clip = screen.get_clip()
+    screen.set_clip(rect.inflate(-8, -4))
+    screen.blit(label, label_rect)
+    screen.set_clip(previous_clip)
 
 
 def draw_cave_banner(screen, title, subtitle, center):
@@ -427,19 +600,53 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
                  speed_remaining=0.0, shield_remaining=0.0, message="",
                  final_cleared=False, elapsed_time=0.0, exit_rect=None,
                  screen_shake_x=0, screen_shake_y=0, stage_tile_layers=None):
+    width, height = screen.get_size()
+    scale = get_ui_scale((width, height))
+    compact = width < 720
+    header_height = round((150 if compact else 87) * scale)
+    margin = max(12, round(18 * scale))
     screen.fill(BACKGROUND)
-    pygame.draw.rect(screen, (18, 22, 23), (18, 5, screen.get_width() - 36, 82), border_radius=13)
-    pygame.draw.rect(screen, (76, 69, 57), (18, 5, screen.get_width() - 36, 82), 2, border_radius=13)
+    header_rect = pygame.Rect(margin, 5, width - margin * 2, header_height)
+    pygame.draw.rect(screen, (18, 22, 23), header_rect, border_radius=13)
+    pygame.draw.rect(screen, (76, 69, 57), header_rect, 2, border_radius=13)
     screen.blit(
         title_font.render("던전 탈출", True, TEXT),
-        (TITLE_POSITION[0], TITLE_POSITION[1]),
+        (round(TITLE_POSITION[0] * scale), round(TITLE_POSITION[1] * scale)),
     )
     draw_hearts(screen, small_font, hp)
+    if compact:
+        available_width = width - margin * 2
+        chip_height = max(20, round(29 * scale))
+        row_one_y = round(52 * scale)
+        row_two_y = round(84 * scale)
+        stage_rect = pygame.Rect(margin, row_one_y, round(available_width * 0.34), chip_height)
+        objective_rect = pygame.Rect(
+            stage_rect.right + round(6 * scale),
+            row_one_y,
+            available_width - stage_rect.width - round(6 * scale),
+            chip_height,
+        )
+        weapon_rect = pygame.Rect(margin, row_two_y, round(available_width * 0.40), chip_height)
+        time_rect = pygame.Rect(
+            weapon_rect.right + round(6 * scale),
+            row_two_y,
+            available_width - weapon_rect.width - round(6 * scale),
+            chip_height,
+        )
+    else:
+        chip_height = round(29 * scale)
+        stage_rect = pygame.Rect(round(32 * scale), round(HUD_STATUS_Y * scale),
+                                 round(151 * scale), chip_height)
+        objective_rect = pygame.Rect(round(192 * scale), round(HUD_STATUS_Y * scale),
+                                     round(235 * scale), chip_height)
+        weapon_rect = pygame.Rect(round(436 * scale), round(HUD_STATUS_Y * scale),
+                                  round(142 * scale), chip_height)
+        time_rect = pygame.Rect(round(586 * scale), round(HUD_STATUS_Y * scale),
+                                round(180 * scale), chip_height)
     draw_hud_chip(
-        screen,
-        small_font,
+        screen, small_font,
         f"구역 {stage_index + 1} / {dungeon_map.get_stage_count()}",
-        pygame.Rect(32, HUD_STATUS_Y, 151, 29),
+        stage_rect,
     )
     if stage_index >= dungeon_map.BOSS_STAGE_INDEX:
         objective = "목표  마법사 처치"
@@ -454,7 +661,7 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
         screen,
         small_font,
         objective,
-        pygame.Rect(192, HUD_STATUS_Y, 235, 29),
+        objective_rect,
         objective_color,
     )
     if stage_index < dungeon_map.BOSS_STAGE_INDEX:
@@ -467,19 +674,20 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
         screen,
         small_font,
         weapon,
-        pygame.Rect(436, HUD_STATUS_Y, 142, 29),
+        weapon_rect,
         weapon_color,
     )
     draw_hud_chip(
         screen,
         small_font,
         f"시간  {format_clear_time(elapsed_time)}",
-        pygame.Rect(586, HUD_STATUS_Y, 180, 29),
+        time_rect,
     )
-    draw_active_effects(screen, small_font, speed_remaining, shield_remaining)
+    draw_active_effects(screen, small_font, speed_remaining, shield_remaining, compact)
 
     draw_cave_frame(screen, room_rect.move(screen_shake_x, screen_shake_y))
-    floor_base = room_rect.inflate(-18, -18)
+    floor_inset = round(18 * scale)
+    floor_base = room_rect.inflate(-floor_inset, -floor_inset)
     floor = floor_base.move(screen_shake_x, screen_shake_y)
     pygame.draw.rect(screen, (21, 28, 29), floor)
     if stage_tile_layers is None:
@@ -499,11 +707,12 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
     if exit_rect is not None:
         draw_dungeon_gate(screen, exit_rect.move(screen_shake_x, screen_shake_y))
 
-    controls = small_font.render(
-        "이동 WASD / 방향키   공격 SPACE   재시작 R   종료 ESC",
-        True,
-        TEXT,
+    controls_text = (
+        "조이스틱 이동   공격 버튼"
+        if compact
+        else "이동 WASD / 방향키   공격 SPACE   재시작 R   종료 ESC"
     )
+    controls = small_font.render(controls_text, True, TEXT)
     controls_rect = controls.get_rect(
         midbottom=(screen.get_width() // 2, screen.get_height() - 6)
     )
@@ -569,15 +778,20 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
 def main():
     global _effect_timer_font
     pygame.init()
-    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-    pygame.display.set_caption("던전 탈출")
+    if sys.platform == "android":
+        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+    else:
+        screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    pygame.display.set_caption("Dungeon Escape")
     clock = pygame.time.Clock()
     touch_input = touch_controls.TouchControls(screen.get_size())
-    title_font = touch_controls.load_ui_font(36, bold=True)
-    small_font = touch_controls.load_ui_font(22)
-    _effect_timer_font = touch_controls.load_ui_font(16)
-    room_rect = pygame.Rect(36, 96, 728, 438)
-    floor_rect = room_rect.inflate(-18, -18)
+    scale = get_ui_scale(screen.get_size())
+    title_font = touch_controls.load_ui_font(max(24, round(36 * scale)), bold=True)
+    small_font = touch_controls.load_ui_font(max(14, round(22 * scale)))
+    _effect_timer_font = touch_controls.load_ui_font(max(12, round(16 * scale)))
+    room_rect = get_room_rect(screen.get_size())
+    floor_inset = round(18 * scale)
+    floor_rect = room_rect.inflate(-floor_inset, -floor_inset)
     stage_tile_layers = tuple(
         create_stage_tile_layer(floor_rect, stage_index)
         for stage_index in range(dungeon_map.get_stage_count())
@@ -585,6 +799,7 @@ def main():
     player = pygame.Rect(0, 0, PLAYER_SIZE, PLAYER_SIZE)
     player_position = pygame.Vector2()
     combat_system = combat.CombatSystem()
+    world_scale = 1.0
     stage_index = 0
     key_collected = laser_collected = final_cleared = False
     speed_remaining = laser_cooldown = elapsed = 0.0
@@ -606,14 +821,20 @@ def main():
         message, message_remaining = start_message(text)
 
     def load_stage():
-        nonlocal start_rect, exit_rect, walls, key_rects, item_rects, stage_monsters, reward_chest
+        nonlocal start_rect, exit_rect, walls, key_rects, item_rects, stage_monsters
+        nonlocal reward_chest, world_scale
+        world_scale = get_world_scale(stage_index, floor_rect)
+        combat_system.set_world_scale(world_scale)
+        player.size = (max(10, round(PLAYER_SIZE * world_scale)),) * 2
         start_rect, exit_rect = dungeon_map.get_special_tiles(floor_rect, stage_index)
         walls = dungeon_map.get_wall_rects(floor_rect, stage_index)
         objects = dungeon_map.get_object_rects(floor_rect, stage_index)
         key_rects = list(objects.get("K", []))
         item_rects = {key: list(value) for key, value in objects.items() if key != "K"}
-        stage_monsters = [monster_types.create_monster(kind, rect)
-                          for kind, rect in dungeon_map.get_monster_spawns(floor_rect, stage_index)]
+        stage_monsters = [
+            monster_types.create_monster(kind, rect, world_scale)
+            for kind, rect in dungeon_map.get_monster_spawns(floor_rect, stage_index)
+        ]
         reward_chest = None
         player.center = start_rect.center
         player_position.update(player.center)
@@ -621,6 +842,90 @@ def main():
     start_rect = exit_rect = pygame.Rect(0, 0, 1, 1)
     walls, key_rects, item_rects, stage_monsters = [], [], {}, []
     load_stage()
+    layout_size = screen.get_size()
+
+    def adapt_to_screen_size(new_size):
+        nonlocal room_rect, floor_rect, stage_tile_layers, title_font, small_font
+        nonlocal layout_size, key_rects, item_rects, reward_chest
+        global _effect_timer_font
+        if tuple(new_size) == layout_size:
+            return
+
+        old_tile_size = dungeon_map.get_tile_size(stage_index, floor_rect)
+        old_origin = dungeon_map.get_tile_origin(floor_rect, stage_index)
+
+        def map_position(point):
+            return (
+                (point[0] - old_origin.x) / old_tile_size,
+                (point[1] - old_origin.y) / old_tile_size,
+            )
+
+        def map_cell(rect, origin=old_origin, tile_size=old_tile_size):
+            position = (
+                (rect.centerx - origin.x) / tile_size,
+                (rect.centery - origin.y) / tile_size,
+            )
+            return round(position[0] - 0.5), round(position[1] - 0.5)
+
+        player_map_position = map_position(player_position)
+        remaining_key_cells = {map_cell(rect) for rect in key_rects}
+        remaining_item_cells = {
+            kind: {map_cell(rect) for rect in rects}
+            for kind, rects in item_rects.items()
+        }
+        monster_hp = [monster.hp for monster in stage_monsters]
+        chest_position = map_position(reward_chest.center) if reward_chest else None
+
+        layout_size = tuple(new_size)
+        touch_input.resize(layout_size)
+        scale = get_ui_scale(layout_size)
+        room_rect = get_room_rect(layout_size)
+        floor_inset = round(18 * scale)
+        floor_rect = room_rect.inflate(-floor_inset, -floor_inset)
+        title_font = touch_controls.load_ui_font(max(24, round(36 * scale)), bold=True)
+        small_font = touch_controls.load_ui_font(max(14, round(22 * scale)))
+        _effect_timer_font = touch_controls.load_ui_font(max(12, round(16 * scale)))
+        stage_tile_layers = tuple(
+            create_stage_tile_layer(floor_rect, index)
+            for index in range(dungeon_map.get_stage_count())
+        )
+        load_stage()
+
+        new_tile_size = dungeon_map.get_tile_size(stage_index, floor_rect)
+        new_origin = dungeon_map.get_tile_origin(floor_rect, stage_index)
+        player_position.update(
+            new_origin.x + player_map_position[0] * new_tile_size,
+            new_origin.y + player_map_position[1] * new_tile_size,
+        )
+        player.center = (round(player_position.x), round(player_position.y))
+        key_rects = [
+            rect for rect in key_rects
+            if map_cell(rect, new_origin, new_tile_size) in remaining_key_cells
+        ]
+        item_rects = {
+            kind: [
+                rect for rect in rects
+                if map_cell(rect, new_origin, new_tile_size)
+                in remaining_item_cells.get(kind, set())
+            ]
+            for kind, rects in item_rects.items()
+        }
+        for monster, hp in zip(stage_monsters, monster_hp):
+            monster.hp = hp
+        projectiles.clear()
+        hostile_projectiles.clear()
+        if chest_position is not None:
+            reward_chest = pygame.Rect(
+                0,
+                0,
+                max(12, round(34 * world_scale)),
+                max(10, round(28 * world_scale)),
+            )
+            reward_chest.center = (
+                round(new_origin.x + chest_position[0] * new_tile_size),
+                round(new_origin.y + chest_position[1] * new_tile_size),
+            )
+
     warmup_surface = pygame.Surface(screen.get_size())
     draw_dungeon(
         warmup_surface,
@@ -651,6 +956,10 @@ def main():
             game_started = False
 
     while running:
+        display_surface = pygame.display.get_surface()
+        if display_surface is not None and display_surface.get_size() != layout_size:
+            screen = display_surface
+            adapt_to_screen_size(screen.get_size())
         dt = min(clock.tick(FPS) / 1000, 0.05)
 
         if not game_started:
@@ -712,12 +1021,18 @@ def main():
             facing_left = update_sprite_facing(facing_left, direction)
             blocking_monsters = [monster for monster in stage_monsters if monster.alive]
             move_player(player, player_position, direction, dt, floor_rect, walls,
-                        PLAYER_SPEED * (1.6 if speed_remaining > 0 else 1.0),
+                        PLAYER_SPEED * world_scale * (1.6 if speed_remaining > 0 else 1.0),
                         blocking_monsters)
             if attack_requested:
                 if laser_collected:
                     if laser_cooldown == 0:
-                        projectiles.append(LaserProjectile(pygame.Vector2(player.center), combat_system.facing))
+                        projectiles.append(
+                            LaserProjectile(
+                                pygame.Vector2(player.center),
+                                combat_system.facing,
+                                world_scale,
+                            )
+                        )
                         laser_cooldown = LASER_COOLDOWN
                         if laser_sound:
                             laser_sound.play()
@@ -734,7 +1049,7 @@ def main():
             for monster in stage_monsters:
                 if not monster.alive:
                     continue
-                if monster.update(dt, player, walls, floor_rect, PLAYER_SPEED,
+                if monster.update(dt, player, walls, floor_rect, PLAYER_SPEED * world_scale,
                                   monster_obstacles):
                     area_damage = combat_system.take_area_damage(monster_types.MAGE_AREA_DAMAGE)
                     if area_damage:
@@ -836,7 +1151,13 @@ def main():
         for projectile in hostile_projectiles:
             projectile.draw(screen, (screen_shake_x, screen_shake_y))
         if combat_system.shield_remaining > 0:
-            pygame.draw.circle(screen, SHIELD_COLOR, player.center, 20, 3)
+            pygame.draw.circle(
+                screen,
+                SHIELD_COLOR,
+                player.center,
+                max(6, round(20 * world_scale)),
+                max(1, round(3 * world_scale)),
+            )
         draw_adventurer(screen, player.move(screen_shake_x, screen_shake_y), facing_left, False, 0,
                         attack_direction, attack_remaining)
         draw_sword_energy(screen, player.move(screen_shake_x, screen_shake_y), attack_direction,

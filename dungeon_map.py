@@ -90,15 +90,24 @@ def get_map_size(stage_index=0):
     return len(stage_map[0]), len(stage_map)
 
 
-def get_tile_size(stage_index=0):
+def get_tile_size(stage_index=0, floor_rect=None):
     if stage_index == 0:
-        return 40
-    return 32 if stage_index >= BOSS_STAGE_INDEX else 30
+        preferred_size = 40
+    else:
+        preferred_size = 32 if stage_index >= BOSS_STAGE_INDEX else 30
+    if floor_rect is None:
+        return preferred_size
+    map_width, map_height = get_map_size(stage_index)
+    fitting_size = min(
+        floor_rect.width // map_width,
+        floor_rect.height // map_height,
+    )
+    return max(1, min(preferred_size, fitting_size))
 
 
 def get_tile_origin(floor_rect, stage_index=0):
     map_width, map_height = get_map_size(stage_index)
-    tile_size = get_tile_size(stage_index)
+    tile_size = get_tile_size(stage_index, floor_rect)
     return pygame.Vector2(
         floor_rect.centerx - map_width * tile_size / 2,
         floor_rect.centery - map_height * tile_size / 2,
@@ -107,7 +116,7 @@ def get_tile_origin(floor_rect, stage_index=0):
 
 def tile_rect(column, row, floor_rect, stage_index=0):
     origin = get_tile_origin(floor_rect, stage_index)
-    tile_size = get_tile_size(stage_index)
+    tile_size = get_tile_size(stage_index, floor_rect)
     return pygame.Rect(
         round(origin.x + column * tile_size),
         round(origin.y + row * tile_size),

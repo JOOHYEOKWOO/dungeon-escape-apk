@@ -144,13 +144,19 @@ class TouchControls:
         width, height = screen.get_size()
         elapsed = max(0, pygame.time.get_ticks() - self.intro_started_at)
         progress = min(1.0, elapsed / INTRO_FADE_DURATION_MS)
-        title_font = load_ui_font(max(38, min(70, width // 10)), bold=True)
-        title = _ornament_text("던전 탈출", title_font)
+        title_font = load_ui_font(max(28, min(70, width // 15)), bold=True)
+        title = _ornament_text("Dungeon Escape", title_font)
         title.set_alpha(round(255 * progress))
-        screen.blit(title, title.get_rect(center=(width // 2, height // 2 - 75)))
+        screen.blit(title, title.get_rect(center=(width // 2, height // 2 - round(height * 0.11))))
         if progress >= 1.0:
-            self.start_button_rect = pygame.Rect(0, 0, min(310, width - 48), 68)
-            self.start_button_rect.center = (width // 2, height // 2 + 55)
+            scale = max(0.65, min(width / 800, height / 600))
+            self.start_button_rect = pygame.Rect(
+                0,
+                0,
+                min(round(310 * scale), width - 32),
+                round(68 * scale),
+            )
+            self.start_button_rect.center = (width // 2, height // 2 + round(height * 0.08))
             self._draw_button(screen, self.start_button_rect, "게임 시작")
         else:
             self.start_button_rect = pygame.Rect(0, 0, 1, 1)
@@ -182,7 +188,7 @@ class TouchControls:
         width, height = screen.get_size()
         title_font = load_ui_font(max(40, min(72, width // 9)), bold=True)
         title = _ornament_text("던전 정복!", title_font)
-        screen.blit(title, title.get_rect(center=(width // 2, height // 2 - 102)))
+        screen.blit(title, title.get_rect(center=(width // 2, height // 2 - 128)))
         subtitle = load_ui_font(28, bold=True).render("모든 구역을 돌파했습니다", True, (218, 210, 187))
         screen.blit(subtitle, subtitle.get_rect(center=(width // 2, height // 2 - 14)))
         time_label = load_ui_font(23).render(f"기록 시간  {clear_time}", True, (202, 202, 190))
@@ -207,7 +213,7 @@ class TouchControls:
 
     def _layout(self):
         width, height = self.screen_size
-        scale = max(0.65, min(width / 800, height / 600))
+        scale = max(0.65, min(width / 800, height / 600, 1.4))
         joystick_center = (round(85 * scale), round(height - 112 * scale))
         joystick_radius = round(54 * scale)
         attack_center = (round(width - 85 * scale), round(height - 112 * scale))
