@@ -12,7 +12,7 @@ fullscreen = 1
 
 requirements = python3,pygame-ce
 android.api = 36
-android.minapi = 23
+android.minapi = 24
 android.ndk = 28c
 android.archs = arm64-v8a
 android.accept_sdk_license = True
