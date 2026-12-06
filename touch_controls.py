@@ -77,12 +77,14 @@ class TouchControls:
         self.intro_active = True
         self.intro_started_at = pygame.time.get_ticks()
         self._menu_background = None
+        self._overlay_surface = None
         self.start_button_rect = pygame.Rect(0, 0, 1, 1)
         self.clear_button_rect = pygame.Rect(0, 0, 1, 1)
 
     def resize(self, screen_size):
         self.screen_size = tuple(screen_size)
         self._menu_background = None
+        self._overlay_surface = None
 
     @staticmethod
     def _draw_button(screen, rect, label):
@@ -297,7 +299,11 @@ class TouchControls:
         knob_radius = round(25 * scale)
         knob_offset = self._joystick_direction * (joystick_radius * 0.58)
         knob_center = (round(joystick_center[0] + knob_offset.x), round(joystick_center[1] + knob_offset.y))
-        overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+        screen_size = screen.get_size()
+        if self._overlay_surface is None or self._overlay_surface.get_size() != screen_size:
+            self._overlay_surface = pygame.Surface(screen_size, pygame.SRCALPHA)
+        overlay = self._overlay_surface
+        overlay.fill((0, 0, 0, 0))
         pygame.draw.circle(overlay, (194, 179, 145, 75), joystick_center, joystick_radius)
         pygame.draw.circle(overlay, (211, 190, 148, 150), joystick_center, joystick_radius, max(2, round(3 * scale)))
         pygame.draw.circle(overlay, (211, 193, 157, 145), knob_center, knob_radius)

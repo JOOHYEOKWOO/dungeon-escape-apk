@@ -75,6 +75,8 @@ class Monster:
         self._route_start_cell = None
         self._route_target_cell = None
         self._route_available = False
+        self._sprite_surface = None
+        self._sprite_block = None
 
     @property
     def alive(self):
@@ -404,12 +406,23 @@ class Monster:
             outline_width,
             border_radius=max(1, round(5 * self.world_scale)),
         )
-        for row_index, row in enumerate(rows):
-            for column, pixel in enumerate(row):
-                color = self.palette.get(pixel)
-                if color is not None:
-                    pygame.draw.rect(screen, color,
-                        (left + column * block, top + row_index * block, block, block))
+        if self._sprite_surface is None or self._sprite_block != block:
+            sprite_surface = pygame.Surface(
+                (sprite_width * block, len(rows) * block),
+                pygame.SRCALPHA,
+            )
+            for row_index, row in enumerate(rows):
+                for column, pixel in enumerate(row):
+                    color = self.palette.get(pixel)
+                    if color is not None:
+                        pygame.draw.rect(
+                            sprite_surface,
+                            color,
+                            (column * block, row_index * block, block, block),
+                        )
+            self._sprite_surface = sprite_surface
+            self._sprite_block = block
+        screen.blit(self._sprite_surface, (left, top))
         bar_height = max(1, round(3 * self.world_scale))
         bar = pygame.Rect(
             self.rect.left,
@@ -697,6 +710,8 @@ class MageAttackZone:
         self.center = pygame.Vector2(center)
         self.remaining = MAGE_TELEGRAPH_DURATION
         self.radius = max(6, round(MAGE_ATTACK_RADIUS * world_scale))
+        diameter = self.radius * 2 + 4
+        self._marker = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
 
     def update(self, delta_time):
         self.remaining = max(0.0, self.remaining - delta_time)
@@ -713,7 +728,8 @@ class MageAttackZone:
         alpha = round(45 + 190 * progress)
         red = 150 + round(105 * progress)
         diameter = self.radius * 2 + 4
-        marker = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
+        marker = self._marker
+        marker.fill((0, 0, 0, 0))
         center = diameter // 2
         pygame.draw.circle(marker, (red, 20, 28, alpha), (center, center), self.radius)
         pygame.draw.circle(marker, (255, 35, 40, min(255, alpha + 15)),

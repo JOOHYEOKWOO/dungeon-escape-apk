@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - joohyeokwoo-polish-game-screen-text
+    paths:
+      - "**.py"
+      - "assets/**"
+      - "buildozer.spec"
+      - "p4a-recipes/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Android build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ant \
+            autoconf \
+            automake \
+            autopoint \
+            build-essential \
+            ccache \
+            cmake \
+            libffi-dev \
+            libltdl-dev \
+            libsqlite3-dev \
+            libssl-dev \
+            libtool \
+            lbzip2 \
+            openjdk-17-jdk \
+            patch \
+            pkg-config \
+            unzip \
+            wget \
+            zip
+          python -m pip install --upgrade pip
+          python -m pip install "Cython==0.29.36" "buildozer==1.5.0"
+
+      - name: Build debug APK
+        run: buildozer android debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dungeon-Escape-APK
+          path: bin/*.apk
+          if-no-files-found: error
+          retention-days: 30
