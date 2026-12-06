@@ -76,26 +76,71 @@ class TouchControls:
         self._attack_requested = False
         self.intro_active = True
         self.intro_started_at = pygame.time.get_ticks()
+        self._menu_background = None
         self.start_button_rect = pygame.Rect(0, 0, 1, 1)
         self.clear_button_rect = pygame.Rect(0, 0, 1, 1)
 
     def resize(self, screen_size):
         self.screen_size = tuple(screen_size)
+        self._menu_background = None
 
     @staticmethod
     def _draw_button(screen, rect, label):
-        pygame.draw.rect(screen, (39, 55, 43), rect, border_radius=18)
-        pygame.draw.rect(screen, (157, 181, 123), rect, 3, border_radius=18)
-        pygame.draw.rect(screen, (81, 103, 70), rect.inflate(-10, -10), 1, border_radius=13)
+        pygame.draw.rect(screen, (39, 43, 37), rect, border_radius=18)
+        pygame.draw.rect(screen, (177, 143, 87), rect, 3, border_radius=18)
+        pygame.draw.rect(screen, (91, 82, 61), rect.inflate(-10, -10), 1, border_radius=13)
         text = load_ui_font(27, bold=True).render(label, True, (240, 231, 199))
         screen.blit(text, text.get_rect(center=rect.center))
 
-    @staticmethod
-    def _draw_black_background(screen):
-        screen.fill((0, 0, 0))
+    def _draw_cave_background(self, screen):
+        width, height = screen.get_size()
+        if self._menu_background is not None and self._menu_background.get_size() == (width, height):
+            screen.blit(self._menu_background, (0, 0))
+            return
+
+        background = pygame.Surface((width, height))
+        for y in range(height):
+            shade = y / max(1, height - 1)
+            color = (
+                round(10 + 13 * shade),
+                round(13 + 12 * shade),
+                round(17 + 10 * shade),
+            )
+            pygame.draw.line(background, color, (0, y), (width, y))
+
+        pygame.draw.polygon(
+            background,
+            (18, 21, 21),
+            ((0, 0), (round(width * 0.18), 0), (round(width * 0.13), round(height * 0.16)),
+             (round(width * 0.09), round(height * 0.24)), (round(width * 0.06), round(height * 0.17)),
+             (0, round(height * 0.29))),
+        )
+        pygame.draw.polygon(
+            background,
+            (18, 21, 21),
+            ((width, 0), (round(width * 0.82), 0), (round(width * 0.87), round(height * 0.16)),
+             (round(width * 0.91), round(height * 0.24)), (round(width * 0.94), round(height * 0.17)),
+             (width, round(height * 0.29))),
+        )
+        panel = pygame.Rect(0, 0, round(width * 0.76), round(height * 0.52))
+        panel.center = (width // 2, height // 2)
+        pygame.draw.rect(background, (13, 17, 19), panel, border_radius=20)
+        pygame.draw.rect(background, (75, 65, 50), panel, 2, border_radius=20)
+        pygame.draw.line(
+            background,
+            (123, 94, 58),
+            (panel.left + 38, panel.top + 16),
+            (panel.right - 38, panel.top + 16),
+            1,
+        )
+        for x in (round(width * 0.16), round(width * 0.84)):
+            pygame.draw.circle(background, (100, 54, 30), (x, round(height * 0.43)), 12)
+            pygame.draw.circle(background, (190, 105, 46), (x, round(height * 0.43)), 5)
+        self._menu_background = background
+        screen.blit(background, (0, 0))
 
     def draw_intro(self, screen):
-        self._draw_black_background(screen)
+        self._draw_cave_background(screen)
         width, height = screen.get_size()
         elapsed = max(0, pygame.time.get_ticks() - self.intro_started_at)
         progress = min(1.0, elapsed / INTRO_FADE_DURATION_MS)
@@ -133,7 +178,7 @@ class TouchControls:
         self._joystick_direction.update(0, 0)
 
     def draw_clear(self, screen, clear_time):
-        self._draw_black_background(screen)
+        self._draw_cave_background(screen)
         width, height = screen.get_size()
         title_font = load_ui_font(max(40, min(72, width // 9)), bold=True)
         title = _ornament_text("던전 정복!", title_font)
@@ -247,11 +292,11 @@ class TouchControls:
         knob_offset = self._joystick_direction * (joystick_radius * 0.58)
         knob_center = (round(joystick_center[0] + knob_offset.x), round(joystick_center[1] + knob_offset.y))
         overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-        pygame.draw.circle(overlay, (225, 230, 240, 75), joystick_center, joystick_radius)
-        pygame.draw.circle(overlay, (225, 230, 240, 150), joystick_center, joystick_radius, max(2, round(3 * scale)))
-        pygame.draw.circle(overlay, (225, 230, 240, 145), knob_center, knob_radius)
-        pygame.draw.circle(overlay, (235, 82, 82, 130), attack_center, attack_radius)
-        pygame.draw.circle(overlay, (255, 220, 220, 210), attack_center, attack_radius, max(2, round(3 * scale)))
+        pygame.draw.circle(overlay, (194, 179, 145, 75), joystick_center, joystick_radius)
+        pygame.draw.circle(overlay, (211, 190, 148, 150), joystick_center, joystick_radius, max(2, round(3 * scale)))
+        pygame.draw.circle(overlay, (211, 193, 157, 145), knob_center, knob_radius)
+        pygame.draw.circle(overlay, (171, 67, 43, 150), attack_center, attack_radius)
+        pygame.draw.circle(overlay, (235, 171, 108, 220), attack_center, attack_radius, max(2, round(3 * scale)))
         label_font = load_ui_font(max(18, round(25 * scale)), bold=True)
         attack_label = label_font.render("공격", True, (255, 255, 255))
         overlay.blit(attack_label, attack_label.get_rect(center=attack_center))

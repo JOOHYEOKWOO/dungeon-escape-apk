@@ -424,18 +424,21 @@ class DungeonEscapeTests(unittest.TestCase):
         ).get_rect(topleft=main.TITLE_POSITION)
         hud_rects = [
             title_rect,
-            small_font.render("체력", True, main.TEXT).get_rect(topleft=(624, 22)),
-            small_font.render("스테이지 3 / 4", True, main.TEXT).get_rect(
-                topleft=(36, main.HUD_STATUS_Y)
+            small_font.render("체력", True, main.TEXT).get_rect(topleft=(616, 13)),
+            small_font.render(f"{main.MAX_HP}/{main.MAX_HP}", True, main.TEXT).get_rect(
+                topleft=(800 - 42, 18)
             ),
-            small_font.render("열쇠: 미보유", True, main.TEXT).get_rect(
-                topleft=(206, main.HUD_STATUS_Y)
+            small_font.render("구역 3 / 4", True, main.TEXT).get_rect(
+                topleft=(42, main.HUD_STATUS_Y + 3)
             ),
-            small_font.render("무기: 레이저", True, main.TEXT).get_rect(
-                topleft=(350, main.HUD_STATUS_Y)
+            small_font.render("목표  출구로 이동", True, main.TEXT).get_rect(
+                topleft=(202, main.HUD_STATUS_Y + 3)
             ),
-            small_font.render("시간 99:59:59", True, main.TEXT).get_rect(
-                topleft=(650, main.HUD_STATUS_Y)
+            small_font.render("장비  레이저", True, main.TEXT).get_rect(
+                topleft=(446, main.HUD_STATUS_Y + 3)
+            ),
+            small_font.render("시간  99:59:59", True, main.TEXT).get_rect(
+                topleft=(596, main.HUD_STATUS_Y + 3)
             ),
         ]
 
@@ -468,6 +471,35 @@ class DungeonEscapeTests(unittest.TestCase):
                 self.assertFalse(message_rect.colliderect(rect))
                 for other_rect in hud_rects[index + 1:]:
                     self.assertFalse(rect.colliderect(other_rect))
+
+    def test_hud_objective_tracks_progress_and_health(self):
+        class CaptureFont:
+            def __init__(self):
+                self.messages = []
+
+            def render(self, message, antialias, color):
+                self.messages.append(message)
+                return pygame.Surface((10, 10))
+
+        states = (
+            (0, False, "목표  열쇠 찾기"),
+            (0, True, "목표  출구로 이동"),
+            (dungeon_map.BOSS_STAGE_INDEX, False, "목표  마법사 처치"),
+        )
+        for stage_index, key_collected, objective in states:
+            title_font = CaptureFont()
+            small_font = CaptureFont()
+            main.draw_dungeon(
+                pygame.Surface((800, 700)),
+                title_font,
+                small_font,
+                self.room_rect,
+                hp=2,
+                stage_index=stage_index,
+                key_collected=key_collected,
+            )
+            self.assertIn(objective, small_font.messages)
+            self.assertIn("2/3", small_font.messages)
 
     def test_pickup_message_expires_after_one_and_a_half_seconds(self):
         message, remaining = main.start_message("열쇠 획득!")

@@ -11,7 +11,7 @@ SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 700
 FPS = 60
 TITLE_POSITION = (36, 4)
-HUD_STATUS_Y = 60
+HUD_STATUS_Y = 55
 MESSAGE_CONTROL_GAP = 6
 MESSAGE_DURATION = 1.5
 PLAYER_SPEED = 190
@@ -116,13 +116,18 @@ def create_synth_sound(kind):
 
 
 def draw_hearts(screen, small_font, hp=MAX_HP):
-    screen.blit(small_font.render("체력", True, TEXT), (624, 22))
+    width = screen.get_width()
+    screen.blit(small_font.render("체력", True, TEXT), (width - 184, 13))
     for index in range(MAX_HP):
-        x, y = 690 + index * 28, 29
+        x, y = width - 115 + index * 25, 30
         color = HEART_COLOR if index < hp else HEART_EMPTY
         pygame.draw.circle(screen, color, (x - 5, y), 7)
         pygame.draw.circle(screen, color, (x + 5, y), 7)
         pygame.draw.polygon(screen, color, ((x - 12, y + 2), (x + 12, y + 2), (x, y + 13)))
+    screen.blit(
+        small_font.render(f"{max(0, hp)}/{MAX_HP}", True, TEXT),
+        (width - 42, 18),
+    )
 
 
 def draw_adventurer(screen, player_rect, facing_left=False, walking=False, animation_time=0.0,
@@ -300,12 +305,12 @@ def draw_active_effects(screen, small_font, speed_remaining, shield_remaining):
         if remaining <= 0:
             continue
         rect = pygame.Rect(0, 0, 30, 30)
-        rect.center = (515 + index * 55, 37)
+        rect.center = (515 + index * 55, 24)
         draw_item(screen, kind, rect)
         if _effect_timer_font is None:
             _effect_timer_font = touch_controls.load_ui_font(16)
         label = _effect_timer_font.render(f"{remaining:.1f}초", True, TEXT)
-        screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom + 8)))
+        screen.blit(label, label.get_rect(center=(rect.centerx, rect.bottom + 5)))
 
 
 def draw_dungeon_gate(screen, rect):
@@ -386,54 +391,94 @@ def create_stage_tile_layer(floor_rect, stage_index):
     return tile_layer
 
 
+def draw_cave_frame(screen, room_rect):
+    pygame.draw.rect(screen, (12, 16, 18), room_rect, border_radius=12)
+    pygame.draw.rect(screen, (67, 59, 49), room_rect, 3, border_radius=12)
+    pygame.draw.rect(screen, (109, 87, 61), room_rect.inflate(-8, -8), 1, border_radius=9)
+    for x, y in (
+        (room_rect.left + 5, room_rect.top + 5),
+        (room_rect.right - 6, room_rect.top + 5),
+        (room_rect.left + 5, room_rect.bottom - 6),
+        (room_rect.right - 6, room_rect.bottom - 6),
+    ):
+        pygame.draw.circle(screen, (29, 34, 33), (x, y), 5)
+        pygame.draw.circle(screen, (116, 95, 67), (x, y), 2)
+
+
+def draw_hud_chip(screen, font, text, rect, color=TEXT):
+    pygame.draw.rect(screen, (28, 34, 34), rect, border_radius=8)
+    pygame.draw.rect(screen, (72, 76, 65), rect, 1, border_radius=8)
+    label = font.render(text, True, color)
+    screen.blit(label, label.get_rect(midleft=(rect.left + 10, rect.centery)))
+
+
+def draw_cave_banner(screen, title, subtitle, center):
+    title_rect = title.get_rect(center=center)
+    subtitle_rect = subtitle.get_rect(midtop=(center[0], title_rect.bottom + 5))
+    panel_rect = title_rect.union(subtitle_rect).inflate(28, 18)
+    pygame.draw.rect(screen, (17, 22, 22), panel_rect, border_radius=12)
+    pygame.draw.rect(screen, (123, 99, 65), panel_rect, 2, border_radius=12)
+    screen.blit(title, title_rect)
+    screen.blit(subtitle, subtitle_rect)
+
+
 def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over=False,
                  stage_index=0, key_collected=False, laser_collected=False,
                  speed_remaining=0.0, shield_remaining=0.0, message="",
                  final_cleared=False, elapsed_time=0.0, exit_rect=None,
                  screen_shake_x=0, screen_shake_y=0, stage_tile_layers=None):
     screen.fill(BACKGROUND)
+    pygame.draw.rect(screen, (18, 22, 23), (18, 5, screen.get_width() - 36, 82), border_radius=13)
+    pygame.draw.rect(screen, (76, 69, 57), (18, 5, screen.get_width() - 36, 82), 2, border_radius=13)
     screen.blit(
         title_font.render("던전 탈출", True, TEXT),
-        (TITLE_POSITION[0] + screen_shake_x, TITLE_POSITION[1] + screen_shake_y),
+        (TITLE_POSITION[0], TITLE_POSITION[1]),
     )
     draw_hearts(screen, small_font, hp)
-    screen.blit(
-        small_font.render(
-            f"스테이지 {stage_index + 1} / {dungeon_map.get_stage_count()}",
-            True,
-            TEXT,
-        ),
-        (36, HUD_STATUS_Y),
+    draw_hud_chip(
+        screen,
+        small_font,
+        f"구역 {stage_index + 1} / {dungeon_map.get_stage_count()}",
+        pygame.Rect(32, HUD_STATUS_Y, 151, 29),
+    )
+    if stage_index >= dungeon_map.BOSS_STAGE_INDEX:
+        objective = "목표  마법사 처치"
+        objective_color = SUCCESS_TEXT
+    elif key_collected:
+        objective = "목표  출구로 이동"
+        objective_color = KEY_COLOR
+    else:
+        objective = "목표  열쇠 찾기"
+        objective_color = TEXT
+    draw_hud_chip(
+        screen,
+        small_font,
+        objective,
+        pygame.Rect(192, HUD_STATUS_Y, 235, 29),
+        objective_color,
     )
     if stage_index < dungeon_map.BOSS_STAGE_INDEX:
-        screen.blit(
-            small_font.render(
-                "열쇠: 보유" if key_collected else "열쇠: 미보유",
-                True,
-                KEY_COLOR if key_collected else MUTED_TEXT,
-            ),
-            (206, HUD_STATUS_Y),
-        )
-        screen.blit(
-            small_font.render(
-                "무기: 레이저" if laser_collected else "무기: 검",
-                True,
-                LASER_COLOR if laser_collected else MUTED_TEXT,
-            ),
-            (350, HUD_STATUS_Y),
-        )
+        weapon = "장비  레이저" if laser_collected else "장비  검"
+        weapon_color = LASER_COLOR if laser_collected else MUTED_TEXT
     else:
-        screen.blit(
-            small_font.render("보스 전투", True, SUCCESS_TEXT),
-            (206, HUD_STATUS_Y),
-        )
-    screen.blit(
-        small_font.render(f"시간 {format_clear_time(elapsed_time)}", True, TEXT),
-        (650, HUD_STATUS_Y),
+        weapon = "보스 전투"
+        weapon_color = SUCCESS_TEXT
+    draw_hud_chip(
+        screen,
+        small_font,
+        weapon,
+        pygame.Rect(436, HUD_STATUS_Y, 142, 29),
+        weapon_color,
+    )
+    draw_hud_chip(
+        screen,
+        small_font,
+        f"시간  {format_clear_time(elapsed_time)}",
+        pygame.Rect(586, HUD_STATUS_Y, 180, 29),
     )
     draw_active_effects(screen, small_font, speed_remaining, shield_remaining)
 
-    pygame.draw.rect(screen, (38, 34, 34), room_rect.move(screen_shake_x, screen_shake_y), border_radius=10)
+    draw_cave_frame(screen, room_rect.move(screen_shake_x, screen_shake_y))
     floor_base = room_rect.inflate(-18, -18)
     floor = floor_base.move(screen_shake_x, screen_shake_y)
     pygame.draw.rect(screen, (21, 28, 29), floor)
@@ -462,19 +507,41 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
     controls_rect = controls.get_rect(
         midbottom=(screen.get_width() // 2, screen.get_height() - 6)
     )
+    pygame.draw.rect(
+        screen,
+        (18, 22, 23),
+        controls_rect.inflate(22, 12),
+        border_radius=9,
+    )
+    pygame.draw.rect(
+        screen,
+        (67, 59, 49),
+        controls_rect.inflate(22, 12),
+        1,
+        border_radius=9,
+    )
     screen.blit(controls, controls_rect)
     if final_cleared:
         title = title_font.render("모든 구역 정복!", True, SUCCESS_TEXT)
-        screen.blit(title, title.get_rect(center=(SCREEN_WIDTH // 2, 42)))
         label = small_font.render(
             f"기록 시간: {format_clear_time(elapsed_time)}",
             True,
             TEXT,
         )
-        screen.blit(label, label.get_rect(center=(SCREEN_WIDTH // 2, 78)))
+        draw_cave_banner(
+            screen,
+            title,
+            label,
+            (screen.get_width() // 2, room_rect.top + 44),
+        )
     elif game_over:
         title = title_font.render("게임 오버", True, SUCCESS_TEXT)
-        screen.blit(title, title.get_rect(center=(SCREEN_WIDTH // 2, 42)))
+        draw_cave_banner(
+            screen,
+            title,
+            small_font.render("R 다시 도전   ESC 나가기", True, TEXT),
+            (screen.get_width() // 2, room_rect.top + 44),
+        )
     if message:
         label = small_font.render(message, True, SUCCESS_TEXT)
         message_rect = label.get_rect(
@@ -482,6 +549,19 @@ def draw_dungeon(screen, title_font, small_font, room_rect, hp=MAX_HP, game_over
                 screen.get_width() // 2,
                 controls_rect.top - MESSAGE_CONTROL_GAP,
             )
+        )
+        pygame.draw.rect(
+            screen,
+            (18, 24, 22),
+            message_rect.inflate(24, 14),
+            border_radius=10,
+        )
+        pygame.draw.rect(
+            screen,
+            (113, 101, 69),
+            message_rect.inflate(24, 14),
+            1,
+            border_radius=10,
         )
         screen.blit(label, message_rect)
 
